@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>निर्वाचक प्रबंधन पोर्टल | Voter Management Portal</title>
+  <!-- Local Offline FontAwesome Assets -->
+  <link rel="stylesheet" href="fa/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="style.css?v=3.6">
+  <!-- Local Offline QRCode.js and Transliterate.js -->
+  <script src="qrcode.min.js"></script>
+  <script src="transliterate.js?v=3.1"></script>
+</head>
+<body>
+
+  <!-- Top Navigation Bar (Direct Tabs at Top) -->
+  <nav class="nav-bar no-print">
+    <div class="nav-container">
+      <a class="nav-item active" id="nav-all" onclick="switchMainTab('all')">
+        <i class="fa-solid fa-table-list"></i> सभी मतदाता (All)
+      </a>
+      <a class="nav-item" id="nav-voterlist" onclick="switchMainTab('voterlist')">
+        <i class="fa-solid fa-file-invoice"></i> निर्वाचक नामावली (24 प्रति A4)
+      </a>
+      <a class="nav-item" id="nav-housewise" onclick="switchMainTab('housewise')">
+        <i class="fa-solid fa-house-user"></i> मकान अनुसार सूची व प्रिंट
+      </a>
+      <a class="nav-item nav-item-btn-style" id="nav-houseprint" onclick="switchMainTab('houseprint')" title="मकान अनुसार 20-25 मतदाता प्रति A4 पृष्ठ प्रिंट करें">
+        <i class="fa-solid fa-house-circle-check"></i> <span>मकानवार प्रिंट (25/पेज)</span>
+      </a>
+      <a class="nav-item nav-item-btn-style nav-item-btn-sprint" id="nav-sprint" onclick="switchMainTab('sprint')" title="सरल क्रमांक अनुसार 20-25 मतदाता प्रति A4 पृष्ठ प्रिंट करें">
+        <i class="fa-solid fa-arrow-down-1-9"></i> <span>क्रमांकवार प्रिंट (25/पेज)</span>
+      </a>
+      <a class="nav-item" id="nav-verification" onclick="switchMainTab('verification')">
+        <i class="fa-solid fa-columns"></i> डेटा मिलान व सत्यापन
+      </a>
+      <a class="nav-item" id="nav-pwd" onclick="switchMainTab('pwd')">
+        <i class="fa-solid fa-wheelchair"></i> दिव्यांग सूची (PwD)
+      </a>
+      <a class="nav-item" id="nav-age" onclick="switchMainTab('age')">
+        <i class="fa-solid fa-filter"></i> आयु अनुसार फ़िल्टर व प्रिंट
+      </a>
+      <a class="nav-item" id="nav-quickupdate" onclick="switchMainTab('quickupdate')">
+        <i class="fa-solid fa-bolt"></i> त्वरित संशोधन
+      </a>
+      <a class="nav-item" id="nav-stats" onclick="switchMainTab('stats')">
+        <i class="fa-solid fa-chart-pie"></i> सांख्यिकी
+      </a>
+      <div class="nav-actions">
+        <button class="btn btn-success btn-sm" onclick="openAddModal()" style="font-weight: 800; padding: 7px 14px; font-size: 13px; border-radius: 6px; white-space: nowrap;">
+          <i class="fa-solid fa-user-plus"></i> नया मतदाता जोड़ें
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Container -->
+  <main class="main-wrapper">
+
+    <!-- Top Stats Cards (Visible on All & Stats tabs) -->
+    <div class="stats-grid no-print" id="statsGrid">
+      <div class="stat-card">
+        <div class="stat-info">
+          <h3>कुल मतदाता (Total)</h3>
+          <div class="stat-num" id="stat-total">0</div>
+        </div>
+        <div class="stat-icon" style="color: #1e3a8a;"><i class="fa-solid fa-users"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-info">
+          <h3>पुरुष मतदाता (Male)</h3>
+          <div class="stat-num" id="stat-male">0</div>
+        </div>
+        <div class="stat-icon" style="color: #0284c7;"><i class="fa-solid fa-person"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-info">
+          <h3>महिला मतदाता (Female)</h3>
+          <div class="stat-num" id="stat-female">0</div>
+        </div>
+        <div class="stat-icon" style="color: #ec4899;"><i class="fa-solid fa-person-dress"></i></div>
+      </div>
+      <div class="stat-card" onclick="switchMainTab('pwd')" title="क्लिक करके दिव्यांग सूची देखें" style="cursor: pointer;">
+        <div class="stat-info">
+          <h3>दिव्यांग मतदाता (PwD)</h3>
+          <div class="stat-num" id="stat-disabled">0</div>
+        </div>
+        <div class="stat-icon" style="color: #16a34a;"><i class="fa-solid fa-wheelchair"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-info">
+          <h3>कुल मकान (Houses)</h3>
+          <div class="stat-num" id="stat-houses">0</div>
+        </div>
+        <div class="stat-icon" style="color: #f59e0b;"><i class="fa-solid fa-house-chimney"></i></div>
+      </div>
+      <div class="stat-card" onclick="quickFilter('mobile')" title="क्लिक करके मोबाइल नंबर वाले मतदाता देखें" style="cursor: pointer; border-left: 4px solid #059669;">
+        <div class="stat-info">
+          <h3>मोबाइल उपलब्ध (Mobile)</h3>
+          <div class="stat-num" id="stat-mobile" style="color: #059669;">0</div>
+        </div>
+        <div class="stat-icon" style="color: #059669;"><i class="fa-solid fa-phone"></i></div>
+      </div>
+      <div class="stat-card" onclick="quickFilter('aadhar')" title="क्लिक करके आधार नंबर वाले मतदाता देखें" style="cursor: pointer; border-left: 4px solid #7c3aed;">
+        <div class="stat-info">
+          <h3>आधार उपलब्ध (Aadhaar)</h3>
+          <div class="stat-num" id="stat-aadhar" style="color: #7c3aed;">0</div>
+        </div>
+        <div class="stat-icon" style="color: #7c3aed;"><i class="fa-solid fa-id-card-clip"></i></div>
+      </div>
+      <div class="stat-card" onclick="if(document.getElementById('filterStatus')){ document.getElementById('filterStatus').value='जीवित'; applyFilters(); }" title="क्लिक करके जीवित मतदाता देखें" style="cursor: pointer; border-left: 4px solid #16a34a;">
+        <div class="stat-info">
+          <h3>जीवित मतदाता (Alive)</h3>
+          <div class="stat-num" id="stat-alive" style="color: #16a34a;">0</div>
+        </div>
+        <div class="stat-icon" style="color: #16a34a;"><i class="fa-solid fa-user-check"></i></div>
+      </div>
+      <div class="stat-card" onclick="if(document.getElementById('filterStatus')){ document.getElementById('filterStatus').value='मृत'; applyFilters(); }" title="क्लिक करके मृत मतदाता देखें" style="cursor: pointer; border-left: 4px solid #dc2626;">
+        <div class="stat-info">
+          <h3>मृत मतदाता (Dead)</h3>
+          <div class="stat-num" id="stat-dead" style="color: #dc2626;">0</div>
+        </div>
+        <div class="stat-icon" style="color: #dc2626;"><i class="fa-solid fa-user-xmark"></i></div>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB 1: ALL (सभी मतदाता - 23 कॉलम मास्टर तालिका)
+         ============================================================ -->
+    <div id="view-all" class="tab-pane active">
+      <!-- Filters & Control Panel -->
+      <section class="control-panel no-print">
+        <div class="search-filter-row">
+          <!-- Search Box -->
+          <div class="search-box-wrapper">
+            <i class="fa-solid fa-magnifying-glass search-icon-pos"></i>
+            <input type="text" id="searchInput" placeholder="खोजें: EPIC नं., मोबाइल नं. 1/2, नाम, पिता/माता/पति का नाम, मकान नं., आधार..." oninput="handleSearch()">
+          </div>
+
+          <!-- Filter Dropdowns -->
+          <div class="filters-group">
+            <select id="filterGender" class="filter-select" onchange="applyFilters()">
+              <option value="all">सभी लिंग (All Genders)</option>
+              <option value="पुरुष">पुरुष (Male)</option>
+              <option value="महिला">महिला (Female)</option>
+            </select>
+
+            <select id="filterAnubhag" class="filter-select" onchange="applyFilters()">
+              <option value="all">सभी अनुभाग (All Sections)</option>
+              <option value="1">अनुभाग 1</option>
+              <option value="2">अनुभाग 2</option>
+              <option value="3">अनुभाग 3</option>
+              <option value="4">अनुभाग 4</option>
+              <option value="5">अनुभाग 5</option>
+              <option value="6">अनुभाग 6</option>
+              <option value="7">अनुभाग 7</option>
+              <option value="8">अनुभाग 8</option>
+            </select>
+
+            <select id="filterDisability" class="filter-select" onchange="applyFilters()">
+              <option value="all">दिव्यांगता: सभी</option>
+              <option value="Yes">दिव्यांग (Yes)</option>
+              <option value="No">सामान्य (No)</option>
+            </select>
+
+            <select id="filterStatus" class="filter-select" onchange="applyFilters()" style="border-color: #dc2626; font-weight: 700;">
+              <option value="all">स्थिति: सभी (All)</option>
+              <option value="जीवित">✅ जीवित (Alive)</option>
+              <option value="मृत">❌ मृत (Dead)</option>
+            </select>
+
+            <select id="filterMobile" class="filter-select" onchange="applyFilters()" style="border-color: #059669; font-weight: 600;">
+              <option value="all">मोबाइल: सभी (All)</option>
+              <option value="yes">मोबाइल उपलब्ध (With Mobile)</option>
+              <option value="no">मोबाइल अनुपलब्ध (Without Mobile)</option>
+            </select>
+
+            <select id="filterAadhar" class="filter-select" onchange="applyFilters()" style="border-color: #7c3aed; font-weight: 600;">
+              <option value="all">आधार: सभी (All)</option>
+              <option value="yes">आधार उपलब्ध (With Aadhaar)</option>
+              <option value="no">आधार अनुपलब्ध (Without Aadhaar)</option>
+            </select>
+
+            <select id="recordsPerPage" class="filter-select" onchange="changeLimit()">
+              <option value="25">25 प्रति पृष्ठ</option>
+              <option value="50" selected>50 प्रति पृष्ठ</option>
+              <option value="100">100 प्रति पृष्ठ</option>
+              <option value="all">सभी रिकॉर्ड (All)</option>
+            </select>
+
+            <button class="btn btn-secondary" onclick="resetFilters()">
+              <i class="fa-solid fa-rotate-left"></i> रीसेट
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Filter Action Bar -->
+        <div class="filter-action-bar" style="display: flex; justify-content: space-between; align-items: center; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 14px; margin-top: 12px;">
+          <div style="font-size: 13px; color: #1e3a8a; font-weight: 600;">
+            <i class="fa-solid fa-filter"></i> फ़िल्टर किए गए मतदाता: <span id="filterResultCount" style="font-weight: 800; font-size: 15px; color: #0284c7;">0</span>
+            <span id="filterSummaryText" style="margin-left: 8px; font-weight: 500; color: #64748b; font-size: 12px;">(कुल 941 में से)</span>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-print btn-sm" onclick="printFullListLandscape()" title="वर्तमान फ़िल्टर किए गए सभी मतदाताओं की सूची Landscape A4 में प्रिंट करें">
+              <i class="fa-solid fa-print"></i> फ़िल्टर सूची प्रिंट करें (Landscape A4)
+            </button>
+            <button class="btn btn-warning btn-sm" onclick="openBatchPrintModal()" title="वर्तमान फ़िल्टर किए गए सभी मतदाताओं की A4 पर्चियां प्रिंट करें">
+              <i class="fa-solid fa-address-card"></i> सभी विवरण पर्चियां प्रिंट करें
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Table Section -->
+      <section class="table-card">
+        <div class="table-responsive" id="tableContainer">
+          <table class="voters-table" id="votersTable">
+            <thead>
+              <tr>
+                <th onclick="handleSort('sno')" data-col="sno">
+                  <div class="th-content"><span>S.No.</span><span class="sort-indicator">▲</span></div>
+                </th>
+                <th onclick="handleSort('houseNo')" data-col="houseNo">
+                  <div class="th-content"><span>House No (मकान नं.)</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('voterStatus')" data-col="voterStatus">
+                  <div class="th-content"><span>स्थिति (Status)</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('epic')" data-col="epic">
+                  <div class="th-content"><span>Voter EPIC No</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th>Voter Photo</th>
+                <th onclick="handleSort('mobile1')" data-col="mobile1">
+                  <div class="th-content"><span>Mobile No 1</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('mobile2')" data-col="mobile2">
+                  <div class="th-content"><span>Mobile No 2</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('nameHindi')" data-col="nameHindi">
+                  <div class="th-content"><span>निर्वाचक का नाम</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('nameEnglish')" data-col="nameEnglish">
+                  <div class="th-content"><span>Voter Name</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('age')" data-col="age">
+                  <div class="th-content"><span>Age</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('dob')" data-col="dob">
+                  <div class="th-content"><span>Date of Birth</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('gender')" data-col="gender">
+                  <div class="th-content"><span>Gender</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('fatherHindi')" data-col="fatherHindi">
+                  <div class="th-content"><span>पिता का नाम</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('fatherEnglish')" data-col="fatherEnglish">
+                  <div class="th-content"><span>Father Name</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('motherHindi')" data-col="motherHindi">
+                  <div class="th-content"><span>माता का नाम</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('motherEnglish')" data-col="motherEnglish">
+                  <div class="th-content"><span>Mother Name</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('husbandHindi')" data-col="husbandHindi">
+                  <div class="th-content"><span>पति का नाम</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('husbandEnglish')" data-col="husbandEnglish">
+                  <div class="th-content"><span>Husband Name</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('anubhagNameAddress')" data-col="anubhagNameAddress">
+                  <div class="th-content"><span>Anubhag Naam or Pata</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('aadharNo')" data-col="aadharNo">
+                  <div class="th-content"><span>Aadhar No</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('disability')" data-col="disability">
+                  <div class="th-content"><span>Disability</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('disabilityType')" data-col="disabilityType">
+                  <div class="th-content"><span>Disability Type</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('disabilityPercent')" data-col="disabilityPercent">
+                  <div class="th-content"><span>Disability %</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th class="no-print">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="votersTableBody">
+              <tr>
+                <td colspan="25" style="text-align: center; padding: 40px; color: #64748b;">
+                  <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; margin-bottom: 8px;"></i><br>
+                  डेटा लोड हो रहा है, कृपया प्रतीक्षा करें...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div class="pagination-wrapper no-print">
+          <div id="paginationInfo" style="font-size: 13px; color: #64748b;">
+            दिखा रहे हैं 0 से 0 कुल 0 रिकॉर्ड्स
+          </div>
+          <div class="pagination-controls" id="paginationControls"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================
+         TAB 2: OFFICIAL VOTER LIST (निर्वाचक नामावली - 24 प्रति A4 पेज प्रिंट)
+         ============================================================ -->
+    <div id="view-voterlist" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #1e3a8a;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+          <div>
+            <h2 style="font-size: 18px; color: #1e3a8a; font-weight: 700;">
+              <i class="fa-solid fa-file-invoice"></i> निर्वाचक नामावली 2027 S20 राजस्थान - भाग संख्या 30
+            </h2>
+            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
+              निर्वाचन आयोग (ECI) का मानक 24 मतदाता प्रति A4 पेज प्रारूप — जिसमें <b>माता का नाम</b>, <b>मोबाइल नंबर</b> एवं <b>आधार नंबर</b> सम्मिलित है।
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <button class="btn btn-print" onclick="printOfficialVoterList24()" style="padding: 10px 18px; font-size: 14px; font-weight: 700;">
+              <i class="fa-solid fa-print"></i> निर्वाचक नामावली A4 प्रिंट करें (Print 24/Page)
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter / Page Selection Controls -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #f8fafc; padding: 10px 14px; border-radius: 6px; border: 1px solid #e2e8f0;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px; color: #1e293b;">पृष्ठ चुनें (Select Page):</label>
+            <select id="voterListPageSelect" class="filter-select" onchange="renderVoterListPage(this.value)" style="min-width: 220px; font-weight: 600;">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px; color: #1e293b;">अनुभाग (Section):</label>
+            <select id="voterListSectionSelect" class="filter-select" onchange="filterVoterListBySection(this.value)">
+              <option value="all">सभी अनुभाग (1 से 8)</option>
+              <option value="1">अनुभाग 1</option>
+              <option value="2">अनुभाग 2</option>
+              <option value="3">अनुभाग 3</option>
+              <option value="4">अनुभाग 4</option>
+              <option value="5">अनुभाग 5</option>
+              <option value="6">अनुभाग 6</option>
+              <option value="7">अनुभाग 7</option>
+              <option value="8">अनुभाग 8</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px; color: #1e293b;">क्रमांक पर जाएं:</label>
+            <input type="number" id="jumpToSnoInput" placeholder="उदा. 45" style="width: 80px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;" min="1" max="941">
+            <button class="btn btn-secondary btn-sm" onclick="jumpToSno()">जाएं</button>
+          </div>
+
+          <div style="margin-left: auto; font-size: 13px; color: #0284c7; font-weight: 700;">
+            कुल 40 A4 पृष्ठ &bull; 941 मतदाता
+          </div>
+        </div>
+      </section>
+
+      <!-- Voter List 24 Container (Screen Preview) -->
+      <div id="voterList24Container" style="margin-top: 15px;">
+        <!-- Dynamically rendered 24-box A4 pages -->
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB 3: PwD LIST (दिव्यांग सूची)
+         ============================================================ -->
+    <div id="view-pwd" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #16a34a;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h2 style="font-size: 18px; color: #16a34a; font-weight: 700;">
+              <i class="fa-solid fa-wheelchair"></i> दिव्यांग मतदाता सूची (PwD Voters List)
+            </h2>
+            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
+              भाग संख्या 30 में दर्ज सभी दिव्यांग (Persons with Disabilities) मतदाताओं की विशेष सूची।
+            </p>
+          </div>
+          <button class="btn btn-print" onclick="printPwDList()" style="padding: 10px 18px; font-weight: 700;">
+            <i class="fa-solid fa-print"></i> दिव्यांग सूची A4 प्रिंट करें (Print PwD List)
+          </button>
+        </div>
+
+        <div style="display: flex; gap: 16px; margin-top: 14px; flex-wrap: wrap;">
+          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 16px; display: flex; align-items: center; gap: 12px;">
+            <i class="fa-solid fa-wheelchair" style="font-size: 24px; color: #16a34a;"></i>
+            <div>
+              <div style="font-size: 11px; text-transform: uppercase; color: #166534; font-weight: 600;">कुल दिव्यांग मतदाता</div>
+              <div style="font-size: 20px; font-weight: 800; color: #166534;" id="pwdTotalCount">5</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-card" style="margin-top: 15px;">
+        <div class="table-responsive">
+          <table class="voters-table" id="pwdTable">
+            <thead>
+              <tr>
+                <th>S.No.</th>
+                <th>मकान नं.</th>
+                <th>स्थिति</th>
+                <th>EPIC No</th>
+                <th>Photo</th>
+                <th>निर्वाचक का नाम (Hindi)</th>
+                <th>पिता / पति का नाम</th>
+                <th>माता का नाम</th>
+                <th>आयु</th>
+                <th>लिंग</th>
+                <th>मोबाइल नं. 1</th>
+                <th>आधार नंबर</th>
+                <th>दिव्यांगता प्रकार</th>
+                <th>दिव्यांगता %</th>
+                <th class="no-print">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="pwdTableBody">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================
+         TAB 4: AGE FILTER & PRINT (आयु अनुसार फ़िल्टर व प्रिंट)
+         ============================================================ -->
+    <div id="view-age" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #d97706;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+          <div>
+            <h2 style="font-size: 18px; color: #b45309; font-weight: 700;">
+              <i class="fa-solid fa-filter"></i> आयु अनुसार फ़िल्टर व सूची प्रिंट (Age Filter & Print)
+            </h2>
+            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
+              वरिष्ठ नागरिक (60+ महिला/पुरुष), वयोवृद्ध (80+), युवा (18-25) या अपनी पसंद की आयु सीमा के अनुसार फ़िल्टर करके सूची प्रिंट करें।
+            </p>
+          </div>
+          <button class="btn btn-print" onclick="printAgeList()" style="padding: 10px 18px; font-weight: 700;">
+            <i class="fa-solid fa-print"></i> आयु अनुसार सूची A4 प्रिंट करें (Print Age List)
+          </button>
+        </div>
+
+        <!-- Quick Age Filter Preset Buttons -->
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+          <button class="btn btn-secondary btn-sm" onclick="setAgePreset(60, 150, 'महिला')" id="preset-60-female" style="font-weight: 600;">
+            👵 60 से अधिक महिला (60+ Female)
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="setAgePreset(60, 150, 'पुरुष')" id="preset-60-male" style="font-weight: 600;">
+            👴 60 से अधिक पुरुष (60+ Male)
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="setAgePreset(60, 150, 'all')" id="preset-60-all" style="font-weight: 600;">
+            👥 60 से अधिक सभी (60+ All)
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="setAgePreset(80, 150, 'all')" id="preset-80-all" style="font-weight: 600;">
+            🎖️ 80 से अधिक वयोवृद्ध (80+ Super Senior)
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="setAgePreset(18, 25, 'all')" id="preset-18-25" style="font-weight: 600;">
+            🌟 18-25 नव मतदाता (Youth)
+          </button>
+        </div>
+
+        <!-- Custom Filter Inputs -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fffbeb; padding: 10px 14px; border-radius: 6px; border: 1px solid #fde68a;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px;">न्यूनतम आयु (Min Age):</label>
+            <input type="number" id="ageFilterMin" value="60" min="18" max="120" style="width: 70px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;" onchange="applyCustomAgeFilter()">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px;">अधिकतम आयु (Max Age):</label>
+            <input type="number" id="ageFilterMax" value="120" min="18" max="120" style="width: 70px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px;" onchange="applyCustomAgeFilter()">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 600; font-size: 13px;">लिंग (Gender):</label>
+            <select id="ageFilterGender" class="filter-select" onchange="applyCustomAgeFilter()">
+              <option value="all">सभी लिंग (All)</option>
+              <option value="पुरुष">केवल पुरुष (Male)</option>
+              <option value="महिला">केवल महिला (Female)</option>
+            </select>
+          </div>
+
+          <button class="btn btn-primary btn-sm" onclick="applyCustomAgeFilter()">
+            <i class="fa-solid fa-magnifying-glass"></i> खोजें
+          </button>
+
+          <button class="btn btn-secondary btn-sm" onclick="resetAgeFilter()">
+            <i class="fa-solid fa-rotate-left"></i> रीसेट
+          </button>
+
+          <div style="margin-left: auto; font-weight: 700; color: #b45309; font-size: 14px;">
+            <i class="fa-solid fa-users"></i> फ़िल्टर परिणाम: <span id="ageFilterResultCount">0</span> मतदाता
+          </div>
+        </div>
+      </section>
+
+      <section class="table-card" style="margin-top: 15px;">
+        <div class="table-responsive">
+          <table class="voters-table" id="ageTable">
+            <thead>
+              <tr>
+                <th>S.No.</th>
+                <th>मकान नं.</th>
+                <th>स्थिति</th>
+                <th>EPIC No</th>
+                <th>Photo</th>
+                <th>निर्वाचक का नाम (Hindi)</th>
+                <th>पिता / पति का नाम</th>
+                <th>माता का नाम</th>
+                <th>आयु</th>
+                <th>लिंग</th>
+                <th>मोबाइल नं. 1</th>
+                <th>आधार नंबर</th>
+                <th>अनुभाग</th>
+                <th class="no-print">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ageTableBody">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================
+         TAB 5: QUICK UPDATE (त्वरित संशोधन - क्रमांक/EPIC डालते ही तुरंत संशोधन)
+         ============================================================ -->
+    <div id="view-quickupdate" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #2563eb; background: linear-gradient(180deg, #f0f7ff 0%, #ffffff 100%); padding-top: 10px;">
+        <!-- Big Search Bar & Navigation -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: white; padding: 14px 18px; border-radius: 8px; border: 2px solid #93c5fd; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+          <div style="font-weight: 700; color: #1e3a8a; font-size: 15px; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-magnifying-glass"></i> क्र.सं. या EPIC (पूरा या अंतिम अंक):
+          </div>
+          <div style="flex-grow: 1; max-width: 440px;">
+            <input type="text" id="quickSearchInput" placeholder="उदा. 707, YHD0227611 या अंतिम अंक 27611 / 742..." style="width: 100%; padding: 10px 14px; font-size: 16px; font-weight: 700; border: 2px solid #2563eb; border-radius: 6px; outline: none;" oninput="handleQuickSearchLive(this.value)" onkeydown="if(event.key==='Enter') handleQuickSearchEnter(this.value)">
+            <div id="quickSearchCandidates" style="margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap;"></div>
+          </div>
+          <button class="btn btn-primary" onclick="quickNavVoter(-1)" title="पिछला मतदाता">
+            <i class="fa-solid fa-chevron-left"></i> पिछला (Prev)
+          </button>
+          <button class="btn btn-primary" onclick="quickNavVoter(1)" title="अगला मतदाता">
+            अगला (Next) <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <div id="quickStatusToast" style="margin-left: auto; font-weight: 700; font-size: 14px; display: none;"></div>
+        </div>
+      </section>
+
+      <!-- Quick Update Form Container -->
+      <div id="quickUpdateCard" style="display: none; margin-top: 16px; background: white; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); overflow: hidden;">
+        
+        <!-- Voter Summary Header Strip -->
+        <div style="background: linear-gradient(135deg, #1e3a8a, #0284c7); color: white; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 16px;">
+            <div style="width: 54px; height: 64px; background: white; border-radius: 4px; overflow: hidden; border: 2px solid white;">
+              <img id="quick-header-photo" src="" alt="Voter" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://via.placeholder.com/54x64?text=Photo'">
+            </div>
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="badge badge-sno-big" style="background: #ea580c; color: white;">क्र.सं. <span id="quick-badge-sno">1</span></span>
+                <span class="badge badge-house-big" style="background: #059669; color: white;" id="quick-badge-house">मकान: -</span>
+                <span class="badge" style="background: white; color: #1e3a8a; font-size: 16px; font-weight: 800; padding: 5px 12px; border-radius: 6px;" id="quick-badge-epic">YHD1412378</span>
+                <span class="badge" id="quick-badge-status" style="background: #16a34a; color: white; font-size: 15px; font-weight: 800; padding: 5px 12px; border-radius: 6px;">✅ जीवित</span>
+              </div>
+              <h3 style="font-size: 20px; font-weight: 800; margin-top: 4px; color: white;" id="quick-header-name">अब्दुल सतार</h3>
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <span id="quickAutoSaveBadge" style="display: none; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #86efac; background: rgba(0,0,0,0.3); padding: 5px 12px; border-radius: 6px; border: 1px solid #86efac;">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Tab दबाने पर स्वतः सुरक्षित!
+            </span>
+            <button class="btn btn-warning btn-sm" onclick="openVoterSlip(currentQuickVoter ? currentQuickVoter.id : '')">
+              <i class="fa-solid fa-address-card"></i> A4 सूचना पर्ची देखें/प्रिंट करें
+            </button>
+            <button class="btn btn-success" onclick="saveQuickUpdate()" style="font-weight: 700; padding: 8px 18px; font-size: 15px;">
+              <i class="fa-solid fa-floppy-disk"></i> सुरक्षित करें (Save) [Enter]
+            </button>
+          </div>
+        </div>
+
+        <!-- Form Fields Grid -->
+        <form id="quickUpdateForm" onsubmit="event.preventDefault(); saveQuickUpdate();" style="padding: 10px 14px;">
+          <input type="hidden" id="quick-id">
+
+          <div class="form-grid">
+            <!-- 1. Basic Info & Contact/Identity Combined -->
+            <div class="form-section-title">1. प्राथमिक विवरण, संपर्क व पहचान (Basic Information, Mobile & Aadhaar)</div>
+
+            <div class="form-group">
+              <label style="color: #1e3a8a; font-size: 15px; font-weight: 900;">क्र. सं. (S.No.) * <span style="font-size:11px; color:#dc2626; font-weight:800;">(Primary Key)</span></label>
+              <input type="number" id="quick-sno" class="form-control big-input-sno" required min="1">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #0369a1; font-size: 15px; font-weight: 900;">EPIC नंबर <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span></label>
+              <input type="text" id="quick-epic" class="form-control big-input-epic" placeholder="उदा. YHD1412378">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #065f46; font-size: 15px; font-weight: 900;">गृह संख्या (House No.)</label>
+              <input type="text" id="quick-houseNo" class="form-control big-input-house" placeholder="उदा. 75">
+            </div>
+
+            <div class="form-group">
+              <label>निर्वाचक का नाम (Hindi) *</label>
+              <input type="text" id="quick-nameHindi" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+              <label>Voter Name (English)</label>
+              <input type="text" id="quick-nameEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #dc2626; font-size: 15px; font-weight: 900;">स्थिति (Status: जीवित / मृत) *</label>
+              <select id="quick-voterStatus" class="form-control" style="font-weight: 800; font-size: 15px;" onchange="updateQuickStatusStyling(this.value)">
+                <option value="जीवित">✅ जीवित (Alive)</option>
+                <option value="मृत">❌ मृत (Dead)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>लिंग (Gender) *</label>
+              <select id="quick-gender" class="form-control">
+                <option value="पुरुष">पुरुष (Male)</option>
+                <option value="महिला">महिला (Female)</option>
+                <option value="अन्य">अन्य (Other)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>आयु (Age in Years) <span id="quick-age-badge" style="font-size:12px; font-weight:700; color:#16a34a; margin-left:6px;"></span></label>
+              <input type="number" id="quick-age" class="form-control" min="18" max="120">
+            </div>
+
+            <div class="form-group">
+              <label>जन्म तिथि (DOB) <span id="quick-dob-badge" style="font-size:11px; font-weight:600; color:#0284c7; margin-left:6px;"></span></label>
+              <input type="text" id="quick-dob" class="form-control" placeholder="उदा. 1990 (ऑटो 01/01/1990) या 15/08/1990">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #059669; font-weight: 800;"><i class="fa-solid fa-id-card"></i> आधार नंबर (12 अंक) <span id="quick-aadharNo-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="text" id="quick-aadharNo" class="form-control" inputmode="numeric" maxlength="12" placeholder="12 अंकों का आधार नंबर">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #0369a1; font-weight: 800;"><i class="fa-solid fa-phone"></i> मोबाइल नं. 1 (10 अंक) <span id="quick-mobile1-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="tel" id="quick-mobile1" class="form-control" inputmode="numeric" maxlength="10" placeholder="10 अंकों का मोबाइल नं.">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #0369a1; font-weight: 800;"><i class="fa-solid fa-phone"></i> मोबाइल नं. 2 (10 अंक) <span id="quick-mobile2-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="tel" id="quick-mobile2" class="form-control" inputmode="numeric" maxlength="10" placeholder="वैकल्पिक 10 अंकों का मोबाइल नं.">
+            </div>
+
+            <div class="form-group">
+              <label style="font-weight: 700; color: #1e3a8a;">
+                <i class="fa-solid fa-camera" style="color: #0284c7;"></i> मतदाता फोटो फ़ाइल <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span>
+              </label>
+              <input type="file" id="quick-photo-file" accept="image/*" style="display:none;" onchange="handlePhotoSelect(this, 'quick-photo')">
+              <input type="file" id="quick-photo-camera" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoSelect(this, 'quick-photo')">
+              <input type="hidden" id="quick-photo">
+              
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('quick-photo-file').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 6px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                  <i class="fa-solid fa-folder-open" style="color: #0284c7;"></i> गैलरी / कंप्यूटर से चुनें
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('quick-photo-camera').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 6px 12px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                  <i class="fa-solid fa-camera" style="color: #16a34a;"></i> कैमरा से फोटो लें
+                </button>
+              </div>
+              <div id="quick-photo-preview-box" style="margin-top: 6px;"></div>
+            </div>
+
+            <div class="form-group">
+              <label><i class="fa-solid fa-file-arrow-up" style="color:#0284c7;"></i> दस्तावेज़ 1 (Document 1) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक)</span></label>
+              <input type="file" id="quick-doc1-file" class="form-control" accept="image/*,application/pdf" onchange="uploadFile('quick-doc1-file', 'quick-doc1')">
+              <input type="hidden" id="quick-doc1">
+              <div id="quick-doc1-preview-box" style="margin-top: 4px;"></div>
+            </div>
+
+            <div class="form-group">
+              <label><i class="fa-solid fa-file-arrow-up" style="color:#0284c7;"></i> दस्तावेज़ 2 (Document 2) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक)</span></label>
+              <input type="file" id="quick-doc2-file" class="form-control" accept="image/*,application/pdf" onchange="uploadFile('quick-doc2-file', 'quick-doc2')">
+              <input type="hidden" id="quick-doc2">
+              <div id="quick-doc2-preview-box" style="margin-top: 4px;"></div>
+            </div>
+
+            <!-- 2. Family Details -->
+            <div class="form-section-title">2. पारिवारिक विवरण (Family Relations)</div>
+
+            <div class="form-group">
+              <label>पिता का नाम (Hindi)</label>
+              <input type="text" id="quick-fatherHindi" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>Father Name (English)</label>
+              <input type="text" id="quick-fatherEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>माता का नाम (Hindi)</label>
+              <input type="text" id="quick-motherHindi" class="form-control" placeholder="माता का नाम दर्ज करें">
+            </div>
+
+            <div class="form-group">
+              <label>Mother Name (English)</label>
+              <input type="text" id="quick-motherEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>पति का नाम (Hindi)</label>
+              <input type="text" id="quick-husbandHindi" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>Husband Name (English)</label>
+              <input type="text" id="quick-husbandEnglish" class="form-control">
+            </div>
+
+            <div class="form-group full-width">
+              <label>अनुभाग का नाम व पता (Anubhag Name & Address)</label>
+              <input type="text" id="quick-anubhagNameAddress" class="form-control">
+            </div>
+          </div>
+
+          <!-- 3. Disability & Actions Combined Row -->
+          <div class="form-section-title" style="margin-top: 14px; margin-bottom: 8px;">3. दिव्यांगता विवरण व नेविगेशन (Disability & Actions)</div>
+
+          <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; background: #f8fafc; padding: 12px 14px; border-radius: 8px; border: 1px solid #e2e8f0;">
+            <div class="form-group" style="min-width: 140px; flex: 1;">
+              <label style="font-weight: 700; font-size: 13px;">दिव्यांगता स्थिति (Disability)</label>
+              <select id="quick-disability" class="form-control" style="height: 38px;">
+                <option value="No">No (सामान्य)</option>
+                <option value="Yes">Yes (दिव्यांग)</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="min-width: 160px; flex: 1.2;">
+              <label style="font-weight: 700; font-size: 13px;">दिव्यांगता प्रकार (Type)</label>
+              <input type="text" id="quick-disabilityType" class="form-control" placeholder="उदा. Locomotor, Blindness" style="height: 38px;">
+            </div>
+
+            <div class="form-group" style="min-width: 110px; flex: 0.8;">
+              <label style="font-weight: 700; font-size: 13px;">दिव्यांगता %</label>
+              <input type="text" id="quick-disabilityPercent" class="form-control" placeholder="उदा. 40%" style="height: 38px;">
+            </div>
+
+            <!-- Action Buttons: Previous, Next, Save -->
+            <div style="display: flex; gap: 8px; align-items: center; margin-left: auto; padding-bottom: 1px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary" onclick="quickNavVoter(-1)" style="font-weight: 600; padding: 7px 14px; height: 38px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px;">
+                <i class="fa-solid fa-arrow-left"></i> पिछला मतदाता
+              </button>
+              <button type="button" class="btn btn-primary" onclick="quickNavVoter(1)" style="font-weight: 600; padding: 7px 14px; height: 38px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px;">
+                अगला मतदाता <i class="fa-solid fa-arrow-right"></i>
+              </button>
+              <button type="submit" class="btn btn-success" style="font-weight: 700; padding: 7px 18px; height: 38px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px;">
+                <i class="fa-solid fa-floppy-disk"></i> तुरंत सुरक्षित करें
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Blank / Empty State when no voter searched -->
+      <div id="quickEmptyState" style="text-align: center; padding: 60px 20px; background: white; border-radius: 8px; border: 1px dashed #cbd5e1; margin-top: 20px;">
+        <i class="fa-solid fa-magnifying-glass-arrow-right" style="font-size: 48px; color: #94a3b8; margin-bottom: 14px;"></i>
+        <h3 style="font-size: 18px; color: #334155;">मतदाता क्रमांक या EPIC नंबर दर्ज करें</h3>
+        <p style="color: #64748b; font-size: 14px; margin-top: 6px;">
+          ऊपर दिए गए सर्च बॉक्स में किसी भी मतदाता का क्रमांक (1 से 941) या EPIC नंबर डालें। तुरंत संशोधन फॉर्म लोड हो जाएगा।
+        </p>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB 7: HOUSE-WISE VOTER & MOBILE LIST (मकान अनुसार सूची व प्रिंट)
+         ============================================================ -->
+    <div id="view-housewise" class="tab-pane" style="display: none;">
+      <!-- Controls Toolbar -->
+      <div class="no-print" style="background: white; border-radius: 8px; border: 1px solid #cbd5e1; padding: 18px 20px; margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+          <div>
+            <h2 style="font-size: 20px; color: #1e3a8a; font-weight: 700; margin-bottom: 4px;">
+              <i class="fa-solid fa-house-user"></i> मकान अनुसार मतदाता एवं मोबाइल सूची (House-wise Voter & Mobile List)
+            </h2>
+            <p style="font-size: 13px; color: #64748b; margin: 0;">
+              मकान संख्या के अनुसार क्रमबद्ध (Sorted by House No.) मतदाता सूची। प्रत्येक मकान के मतदाताओं के नाम एवं मोबाइल नंबर प्रिंट करने हेतु।
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="toggleHouseCompactMode()" id="btnHouseCompact">
+              <i class="fa-solid fa-compress"></i> सघन मोड (Compact View)
+            </button>
+            <button class="btn btn-print" onclick="printHouseWiseList()">
+              <i class="fa-solid fa-print"></i> पूरी मकान सूची प्रिंट करें (A4)
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Pills -->
+        <div style="display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap;">
+          <div style="background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600;">
+            <i class="fa-solid fa-building"></i> कुल मकान: <span id="hw-stat-houses">0</span>
+          </div>
+          <div style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600;">
+            <i class="fa-solid fa-users"></i> कुल मतदाता: <span id="hw-stat-voters">0</span>
+          </div>
+          <div style="background: #fefce8; color: #854d0e; border: 1px solid #fef08a; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600;">
+            <i class="fa-solid fa-phone"></i> मोबाइल उपलब्ध: <span id="hw-stat-mobile">0</span>
+          </div>
+          <div style="background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600;">
+            <i class="fa-solid fa-phone-slash"></i> बिना मोबाइल: <span id="hw-stat-nomobile">0</span>
+          </div>
+        </div>
+
+        <!-- Filter Row -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label style="font-size: 12px; font-weight: 600; color: #475569;">मकान संख्या चुनें (House No.):</label>
+            <select id="hw-filter-house" class="form-control" onchange="renderHouseWiseList()">
+              <option value="all">सभी मकान (All Houses)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label style="font-size: 12px; font-weight: 600; color: #475569;">मोबाइल फ़िल्टर:</label>
+            <select id="hw-filter-mobile" class="form-control" onchange="renderHouseWiseList()">
+              <option value="all">सभी मतदाता (All)</option>
+              <option value="yes">केवल मोबाइल नंबर वाले</option>
+              <option value="no">बिना मोबाइल नंबर वाले</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label style="font-size: 12px; font-weight: 600; color: #475569;">अनुभाग (Section):</label>
+            <select id="hw-filter-anubhag" class="form-control" onchange="renderHouseWiseList()">
+              <option value="all">सभी अनुभाग (All)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label style="font-size: 12px; font-weight: 600; color: #475569;">खोजें (Search):</label>
+            <input type="text" id="hw-search" class="form-control" placeholder="नाम, मकान नं., मोबाइल या EPIC..." oninput="renderHouseWiseList()">
+          </div>
+        </div>
+      </div>
+
+      <!-- House Groups Container -->
+      <div id="houseWiseContainer" class="house-print-wrapper">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB: HOUSE-WISE 20-25 PER A4 PAGE PRINT (मकान अनुसार सघन A4 प्रिंट)
+         ============================================================ -->
+    <div id="view-houseprint" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #f59e0b; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 12px;">
+          <div>
+            <h2 style="font-size: 20px; color: #b45309; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+              <i class="fa-solid fa-house-circle-check" style="color: #d97706;"></i> मकान अनुसार सघन मतदाता सूची (House-wise 20-25 Voters/A4 Print)
+            </h2>
+            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
+              मकान संख्या के अनुसार क्रमबद्ध (Sorted by House No.) मतदाता सूची — प्रत्येक A4 पृष्ठ पर <b>20 से 25 मतदाताओं</b> का पूर्ण व स्पष्ट विवरण।
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="printHousePrintCurrent()" style="font-weight: 700; padding: 9px 16px; font-size: 14px;">
+              <i class="fa-solid fa-print"></i> वर्तमान पृष्ठ प्रिंट करें (Print This Page)
+            </button>
+            <button class="btn btn-success" onclick="printHousePrintAll()" style="font-weight: 800; padding: 10px 20px; font-size: 15px; background: #16a34a; box-shadow: 0 2px 4px rgba(22,163,74,0.3);">
+              <i class="fa-solid fa-print"></i> पूरी सूची A4 प्रिंट करें (Print All Pages)
+            </button>
+          </div>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: white; padding: 12px 16px; border-radius: 8px; border: 1.5px solid #fde68a;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">पृष्ठ चुनें (Select Page):</label>
+            <select id="hp-page-select" class="filter-select" onchange="hpGoToPage(this.value)" style="min-width: 220px; font-weight: 700; color: #1e3a8a;">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">प्रति A4 पृष्ठ संख्या:</label>
+            <select id="hp-per-page" class="filter-select" onchange="hpChangePerPage(this.value)" style="font-weight: 700;">
+              <option value="25" selected>25 मतदाता प्रति पृष्ठ (25/Page - अनुशंसित)</option>
+              <option value="20">20 मतदाता प्रति पृष्ठ (20/Page - बड़ा टेक्स्ट)</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">अनुभाग:</label>
+            <select id="hp-section-select" class="filter-select" onchange="hpFilterSection(this.value)">
+              <option value="all">सभी अनुभाग (1 से 8)</option>
+              <option value="1">अनुभाग 1</option>
+              <option value="2">अनुभाग 2</option>
+              <option value="3">अनुभाग 3</option>
+              <option value="4">अनुभाग 4</option>
+              <option value="5">अनुभाग 5</option>
+              <option value="6">अनुभाग 6</option>
+              <option value="7">अनुभाग 7</option>
+              <option value="8">अनुभाग 8</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">मकान खोजें:</label>
+            <input type="text" id="hp-search-house" placeholder="उदा. 75 या नाम..." style="width: 140px; padding: 6px 10px; border: 1.5px solid #cbd5e1; border-radius: 6px; font-weight: 700;" oninput="hpSearchLive(this.value)">
+          </div>
+
+          <!-- Quick Jump Buttons -->
+          <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
+            <button class="btn btn-secondary btn-sm" onclick="hpNavPage(-1)" title="पिछला पृष्ठ"><i class="fa-solid fa-chevron-left"></i> पिछला</button>
+            <span id="hp-page-counter" style="font-weight: 800; font-size: 13px; color: #1e3a8a; min-width: 90px; text-align: center;">पृष्ठ 1 / 38</span>
+            <button class="btn btn-secondary btn-sm" onclick="hpNavPage(1)" title="अगला पृष्ठ">अगला <i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen Live Preview (Formatted as WYSIWYG A4 Sheets) -->
+      <div id="housePrintScreenContainer" style="margin-top: 15px; display: flex; flex-direction: column; align-items: center; gap: 20px;">
+        <!-- Dynamically rendered A4 Page Sheets -->
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB: SERIAL NUMBER WISE 20-25 PER A4 PAGE PRINT (क्रमांक अनुसार सघन A4 प्रिंट)
+         ============================================================ -->
+    <div id="view-sprint" class="tab-pane" style="display: none;">
+      <section class="control-panel no-print" style="border-left: 5px solid #2563eb; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 12px;">
+          <div>
+            <h2 style="font-size: 20px; color: #1e40af; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+              <i class="fa-solid fa-list-ol" style="color: #2563eb;"></i> सरल क्रमांक अनुसार सघन मतदाता सूची (Serial No. Wise 20-25 Voters/A4 Print)
+            </h2>
+            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
+              मतदाता क्रमांक (1 से 941) के अनुसार क्रमबद्ध मतदाता सूची — प्रत्येक A4 पृष्ठ पर फोटो सहित <b>20 से 25 मतदाताओं</b> का पूर्ण व स्पष्ट विवरण।
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="printSprintCurrent()" style="font-weight: 700; padding: 9px 16px; font-size: 14px;">
+              <i class="fa-solid fa-print"></i> वर्तमान पृष्ठ प्रिंट करें (Print This Page)
+            </button>
+            <button class="btn btn-success" onclick="printSprintAll()" style="font-weight: 800; padding: 10px 20px; font-size: 15px; background: #16a34a; box-shadow: 0 2px 4px rgba(22,163,74,0.3);">
+              <i class="fa-solid fa-print"></i> पूरी सूची A4 प्रिंट करें (Print All Pages)
+            </button>
+          </div>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: white; padding: 12px 16px; border-radius: 8px; border: 1.5px solid #bfdbfe;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">पृष्ठ चुनें (Select Page):</label>
+            <select id="sp-page-select" class="filter-select" onchange="spGoToPage(this.value)" style="min-width: 220px; font-weight: 700; color: #1e3a8a;">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">प्रति A4 पृष्ठ संख्या:</label>
+            <select id="sp-per-page" class="filter-select" onchange="spChangePerPage(this.value)" style="font-weight: 700;">
+              <option value="25" selected>25 मतदाता प्रति पृष्ठ (25/Page - अनुशंसित)</option>
+              <option value="20">20 मतदाता प्रति पृष्ठ (20/Page - बड़ा टेक्स्ट)</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">अनुभाग:</label>
+            <select id="sp-section-select" class="filter-select" onchange="spFilterSection(this.value)">
+              <option value="all">सभी अनुभाग (1 से 8)</option>
+              <option value="1">अनुभाग 1</option>
+              <option value="2">अनुभाग 2</option>
+              <option value="3">अनुभाग 3</option>
+              <option value="4">अनुभाग 4</option>
+              <option value="5">अनुभाग 5</option>
+              <option value="6">अनुभाग 6</option>
+              <option value="7">अनुभाग 7</option>
+              <option value="8">अनुभाग 8</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">स्थिति:</label>
+            <select id="sp-status-select" class="filter-select" onchange="spFilterStatus(this.value)">
+              <option value="all">सभी मतदाता (All)</option>
+              <option value="जीवित">केवल जीवित</option>
+              <option value="मृत">केवल मृत</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">खोजें:</label>
+            <input type="text" id="sp-search-input" placeholder="क्र.सं., नाम, EPIC, मकान..." style="width: 150px; padding: 6px 10px; border: 1.5px solid #cbd5e1; border-radius: 6px; font-weight: 700;" oninput="spSearchLive(this.value)">
+          </div>
+
+          <!-- Quick Jump Buttons -->
+          <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
+            <button class="btn btn-secondary btn-sm" onclick="spNavPage(-1)" title="पिछला पृष्ठ"><i class="fa-solid fa-chevron-left"></i> पिछला</button>
+            <span id="sp-page-counter" style="font-weight: 800; font-size: 13px; color: #1e3a8a; min-width: 90px; text-align: center;">पृष्ठ 1 / 38</span>
+            <button class="btn btn-secondary btn-sm" onclick="spNavPage(1)" title="अगला पृष्ठ">अगला <i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen Live Preview (Formatted as WYSIWYG A4 Sheets) -->
+      <div id="sprintScreenContainer" style="margin-top: 15px; display: flex; flex-direction: column; align-items: center; gap: 20px;">
+        <!-- Dynamically rendered A4 Page Sheets -->
+      </div>
+    </div>
+
+    <!-- ============================================================
+         TAB 8: DATA VERIFICATION & IMAGE MATCH (डेटा मिलान व सत्यापन)
+         ============================================================ -->
+    <div id="view-verification" class="tab-pane" style="display: none;">
+      
+      <!-- Top Bar: Navigation & Search Controls -->
+      <div class="no-print" style="background: white; border-radius: 8px; border: 1px solid #cbd5e1; padding: 14px 18px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          
+          <!-- Prev / Next Navigation -->
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <button class="btn btn-secondary" onclick="verifNavVoter(-1)" title="पिछला मतदाता (कीबोर्ड: बायां तीर <)">
+              <i class="fa-solid fa-circle-arrow-left"></i> पिछला
+            </button>
+            <span style="font-size: 16px; font-weight: 900; color: #1e3a8a; background: #eff6ff; padding: 6px 14px; border: 2px solid #2563eb; border-radius: 6px;" id="verif-current-pos">
+              क्रमांक: 1 / 941
+            </span>
+            <button class="btn btn-primary" onclick="verifNavVoter(1)" title="अगला मतदाता (कीबोर्ड: दायां तीर >)">
+              अगला <i class="fa-solid fa-circle-arrow-right"></i>
+            </button>
+          </div>
+
+          <!-- Quick Jump Box -->
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label style="font-size: 13px; font-weight: 800; color: #1e3a8a; margin: 0;">क्र.सं.:</label>
+              <input type="number" id="verifJumpSno" style="width: 85px; padding: 6px 10px; border: 2px solid #2563eb; border-radius: 6px; font-weight: 900; font-size: 16px; color: #1e3a8a; text-align: center; background: #eff6ff;" placeholder="1-941" onkeydown="if(event.key==='Enter') verifJumpToSno()">
+              <button class="btn btn-secondary btn-sm" onclick="verifJumpToSno()">जाएँ</button>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label style="font-size: 13px; font-weight: 800; color: #0369a1; margin: 0;">EPIC:</label>
+              <input type="text" id="verifJumpEpic" style="width: 140px; padding: 6px 10px; border: 2px solid #0284c7; border-radius: 6px; font-weight: 900; font-size: 15px; color: #0369a1; text-transform: uppercase; background: #f0f9ff;" placeholder="EPIC..." onkeydown="if(event.key==='Enter') verifJumpToEpic()">
+              <button class="btn btn-secondary btn-sm" onclick="verifJumpToEpic()">जाएँ</button>
+            </div>
+          </div>
+
+          <!-- Image Selector & Match Status -->
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span id="verifMatchBadge" class="badge" style="background: #16a34a; color: white; padding: 6px 10px; font-size: 12px; font-weight: 600;">
+              <i class="fa-solid fa-link"></i> इमेज लिंक है
+            </span>
+            <select id="verifImageSelect" class="form-control" style="max-width: 280px; font-size: 12px;" onchange="verifOnImageSelectChange()">
+              <option value="">(सर फोल्डर इमेज चुनें / Select Image...)</option>
+            </select>
+            <button class="btn btn-success btn-sm" onclick="verifLinkCurrentImage()" title="इस इमेज को इस मतदाता से स्थायी लिंक करें">
+              <i class="fa-solid fa-bookmark"></i> लिंक सेव करें
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Split Screen Container: Left Voter Form | Right Sir Image Viewer -->
+      <div class="verification-split-container">
+        
+        <!-- LEFT PANE: Voter Information & Edit Form -->
+        <div class="verif-left-pane">
+          <div class="verif-card">
+            
+            <div class="verif-card-header">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <div id="verifPhotoThumb" class="verif-thumb-box" onclick="if(currentVerifVoter) showVoterPhotoModal(currentVerifVoter.sno)" title="क्लिक करके 620x550 HD फोटो देखें">
+                  <img id="verifVoterImg" src="/photos/voter_1.jpg" alt="Voter Photo" onerror="this.src='placeholder-voter.png'">
+                </div>
+                <div>
+                  <h3 style="margin: 0; font-size: 18px; color: #1e3a8a; font-weight: 700;">
+                    <span id="verifDispNameHindi">-</span> 
+                    <span style="font-size: 13px; color: #64748b; font-weight: 400;" id="verifDispNameEng">(-)</span>
+                  </h3>
+                  <div style="display: flex; gap: 8px; margin-top: 4px; align-items: center; flex-wrap: wrap;">
+                    <span class="badge badge-sno-big" style="background: #2563eb; color: white;" id="verifDispSno">क्र.सं. -</span>
+                    <span class="badge" style="background: white; color: #1e3a8a; border: 2px solid #0284c7; font-family: monospace; font-size: 15px; font-weight: 800; padding: 4px 10px; border-radius: 6px;" id="verifDispEpic">EPIC: -</span>
+                    <span class="badge badge-house-big" style="background: #059669; color: white;" id="verifDispHouse">मकान: -</span>
+                  </div>
+                </div>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="if(currentVerifVoter) openSlipModal(currentVerifVoter)" title="मतदाता पर्ची देखें">
+                <i class="fa-solid fa-id-card"></i> पर्ची
+              </button>
+            </div>
+
+            <!-- Editable Form -->
+            <form id="verifEditForm" onsubmit="verifSaveVoter(event)" style="padding: 6px 12px;">
+              <input type="hidden" id="verif-id">
+              
+              <div class="verif-form-grid">
+                
+                <div class="verif-field">
+                  <label>मतदाता का नाम (हिन्दी):</label>
+                  <input type="text" id="verif-nameHindi" class="form-control" required>
+                </div>
+                <div class="verif-field">
+                  <label>Voter Name (English):</label>
+                  <input type="text" id="verif-nameEnglish" class="form-control">
+                </div>
+
+                <div class="verif-field">
+                  <label style="color: #0369a1; font-size: 14px; font-weight: 900;">EPIC (मतदाता पहचान पत्र):</label>
+                  <input type="text" id="verif-epic" class="form-control big-input-epic">
+                </div>
+                <div class="verif-field">
+                  <label style="color: #065f46; font-size: 14px; font-weight: 900;">मकान संख्या (House No.):</label>
+                  <input type="text" id="verif-houseNo" class="form-control big-input-house">
+                </div>
+
+                <div class="verif-field">
+                  <label>पिता का नाम (Father):</label>
+                  <input type="text" id="verif-fatherHindi" class="form-control">
+                </div>
+                <div class="verif-field">
+                  <label>पति का नाम (Husband):</label>
+                  <input type="text" id="verif-husbandHindi" class="form-control">
+                </div>
+
+                <div class="verif-field">
+                  <label>माता का नाम (Mother):</label>
+                  <input type="text" id="verif-motherHindi" class="form-control">
+                </div>
+                <div class="verif-field">
+                  <label>आयु (Age): <span id="verif-age-badge" style="font-size:12px; font-weight:700; color:#16a34a; margin-left:6px;"></span></label>
+                  <input type="number" id="verif-age" class="form-control">
+                </div>
+
+                <div class="verif-field">
+                  <label>जन्म तिथि (DOB): <span id="verif-dob-badge" style="font-size:11px; font-weight:600; color:#0284c7;"></span></label>
+                  <div style="display: flex; gap: 6px;">
+                    <input type="text" id="verif-dob" class="form-control" placeholder="उदा. 1990 (ऑटो 01/01/1990) या 15/08/1990" style="flex: 1;">
+                    <input type="date" id="verif-dob-picker" class="form-control" style="width: 44px; padding: 6px; cursor: pointer;" title="कैलेंडर से तारीख चुनें">
+                  </div>
+                </div>
+                <div class="verif-field">
+                  <label>लिंग (Gender):</label>
+                  <select id="verif-gender" class="form-control">
+                    <option value="पुरुष">पुरुष (Male)</option>
+                    <option value="महिला">महिला (Female)</option>
+                    <option value="अन्य">अन्य (Other)</option>
+                  </select>
+                </div>
+
+                <div class="verif-field highlight-field" style="border: 2px solid #ef4444; background: #fef2f2;">
+                  <label style="color: #dc2626; font-weight: 800;">स्थिति (Status: जीवित / मृत):</label>
+                  <select id="verif-voterStatus" class="form-control" style="font-weight: 800; font-size: 15px;">
+                    <option value="जीवित">✅ जीवित (Alive)</option>
+                    <option value="मृत">❌ मृत (Dead)</option>
+                  </select>
+                </div>
+
+                <div class="verif-field highlight-field">
+                  <label style="color: #0369a1; font-weight: 700;"><i class="fa-solid fa-phone"></i> मोबाइल नंबर 1 (10 अंक): <span id="verif-mobile1-badge" style="font-size:11px;"></span></label>
+                  <input type="tel" id="verif-mobile1" class="form-control" inputmode="numeric" maxlength="10" placeholder="10 अंक मोबाइल नं.">
+                </div>
+                <div class="verif-field highlight-field">
+                  <label style="color: #0369a1; font-weight: 700;"><i class="fa-solid fa-phone"></i> मोबाइल नंबर 2 (10 अंक): <span id="verif-mobile2-badge" style="font-size:11px;"></span></label>
+                  <input type="tel" id="verif-mobile2" class="form-control" inputmode="numeric" maxlength="10" placeholder="10 अंक मोबाइल नं.">
+                </div>
+
+                <div class="verif-field highlight-field" style="grid-column: span 2;">
+                  <label style="color: #059669; font-weight: 700;"><i class="fa-solid fa-id-card"></i> आधार नंबर (12 अंक): <span id="verif-aadharNo-badge" style="font-size:11px;"></span></label>
+                  <input type="text" id="verif-aadharNo" class="form-control" inputmode="numeric" maxlength="12" placeholder="12 अंकों का आधार नंबर">
+                </div>
+
+                <div class="verif-field">
+                  <label>दिव्यांगता (PwD):</label>
+                  <select id="verif-disability" class="form-control">
+                    <option value="No">No (सामान्य)</option>
+                    <option value="Yes">Yes (दिव्यांग)</option>
+                  </select>
+                </div>
+                <div class="verif-field">
+                  <label>अनुभाग (Section):</label>
+                  <input type="text" id="verif-anubhag" class="form-control" readonly style="background: #f1f5f9;">
+                </div>
+
+              </div>
+
+              <!-- Action Save Buttons -->
+              <div style="display: flex; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e2e8f0;">
+                <button type="submit" class="btn btn-success" style="flex: 1; padding: 12px; font-size: 15px; font-weight: 700;">
+                  <i class="fa-solid fa-floppy-disk"></i> सुरक्षित करें (Save)
+                </button>
+                <button type="button" class="btn btn-primary" onclick="verifSaveAndNext()" style="flex: 1; padding: 12px; font-size: 15px; font-weight: 700;">
+                  <i class="fa-solid fa-circle-check"></i> सेव करें और अगला (Save & Next) &raquo;
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- RIGHT PANE: Big Size Sir Folder Form Image Viewer -->
+        <div class="verif-right-pane">
+          <div class="verif-image-card">
+            
+            <!-- Toolbar -->
+            <div class="verif-img-toolbar">
+              <div class="img-meta-label">
+                <i class="fa-solid fa-file-image"></i> <span id="verifImgFilename">इमेज लोड हो रही है...</span>
+              </div>
+              <div class="img-tools-group">
+                <button type="button" class="tool-btn" onclick="verifZoomImage(0.25)" title="बड़ा करें (Zoom In)"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                <button type="button" class="tool-btn" onclick="verifZoomImage(-0.25)" title="छोटा करें (Zoom Out)"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                <button type="button" class="tool-btn" onclick="verifResetZoom()" title="मूल आकार (Reset)">100%</button>
+                <button type="button" class="tool-btn" onclick="verifRotateImage(90)" title="दाएं 90° घुमाएं"><i class="fa-solid fa-rotate-right"></i></button>
+                <button type="button" class="tool-btn" onclick="verifOpenImageNewTab()" title="नई टैब में पूरा खोलें"><i class="fa-solid fa-up-right-from-square"></i></button>
+                <button type="button" class="tool-btn" onclick="verifNavImage(-1)" title="पिछली इमेज"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" class="tool-btn" onclick="verifNavImage(1)" title="अगली इमेज"><i class="fa-solid fa-chevron-right"></i></button>
+              </div>
+            </div>
+
+            <!-- Big Image Viewport with Pan & Zoom -->
+            <div class="verif-img-viewport" id="verifImgViewport">
+              <div id="verifImgWrapper" class="verif-img-wrapper" style="display: none;">
+                <img id="verifSirImg" src="" alt="सर फ़ोल्डर इमेज">
+              </div>
+              <div id="verifNoImageNotice" class="verif-blank-box" style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;">
+                <div style="text-align: center; padding: 40px 20px; color: #94a3b8;">
+                  <i class="fa-regular fa-image" style="font-size: 54px; color: #475569; margin-bottom: 16px;"></i>
+                  <h3 style="color: #e2e8f0; font-size: 17px; margin-bottom: 8px;">इस मतदाता की कोई इमेज मैच नहीं है (Blank)</h3>
+                  <p style="color: #94a3b8; font-size: 13px; max-width: 360px; margin: 0 auto 12px auto;" id="verifNoImgDesc">
+                    EPIC नंबर से मैच होने पर ही यहाँ इमेज दिखाई देगी।
+                  </p>
+                  <span class="badge" style="background: #334155; color: #cbd5e1; padding: 6px 12px; font-size: 12px;">
+                    <i class="fa-solid fa-circle-info"></i> यदि इमेज मौजूद है, तो ऊपर ड्रॉपडाउन से चुनकर लिंक कर सकते हैं
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="verif-img-footer">
+              <span><i class="fa-solid fa-computer-mouse"></i> माउस से स्क्रॉल करके या ड्रैग करके पूरी इमेज देखें</span>
+              <span id="verifImgZoomLevel">ज़ूम: 100%</span>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ============================================================
+       MODAL: A4 SINGLE VOTER SLIP (PRINTABLE ON A4 PORTRAIT)
+       ============================================================ -->
+  <div id="voterSlipModal" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 950px;">
+      <div class="modal-header no-print">
+        <h3><i class="fa-solid fa-id-card"></i> मतदाता सूचना पर्ची (Voter Information Slip - A4 Print)</h3>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button class="btn btn-print btn-sm" onclick="printVoterSlip()">
+            <i class="fa-solid fa-print"></i> A4 पेज प्रिंट करें
+          </button>
+          <button class="close-btn" onclick="closeVoterSlip()">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body" style="background: #e2e8f0; padding: 20px;">
+        <div class="a4-slip-container" id="printableA4Slip">
+          <div class="slip-outer-border">
+            <div class="slip-gov-header">
+              <div class="slip-emblem">🏛️</div>
+              <h2>भारत निर्वाचन आयोग | ELECTION COMMISSION OF INDIA</h2>
+              <h3>मतदाता सूचना पर्ची (VOTER INFORMATION SLIP)</h3>
+              <p style="font-size: 11px; color: #475569; margin-top: 4px;">निर्वाचक नामावली 2027 S20 राजस्थान</p>
+            </div>
+
+            <div class="slip-sub-banner">
+              <div><strong>विधान सभा :</strong> 23 - रतनगढ़ (सामान्य)</div>
+              <div><strong>संसदीय क्षेत्र :</strong> 3 - चूरू (सामान्य)</div>
+              <div><strong>भाग संख्या :</strong> 30</div>
+            </div>
+
+            <div class="slip-profile-section">
+              <div class="slip-left-details">
+                <table class="slip-table">
+                  <tbody>
+                    <tr>
+                      <th>क्र. सं. (S.No.)</th>
+                      <td id="slip-sno" style="font-size: 15px; color: #1e3a8a;">-</td>
+                    </tr>
+                    <tr>
+                      <th>EPIC संख्या</th>
+                      <td id="slip-epic" style="font-size: 16px; font-family: monospace; color: #0284c7;">-</td>
+                    </tr>
+                    <tr>
+                      <th>निर्वाचक का नाम (Hindi)</th>
+                      <td id="slip-nameHindi" style="font-size: 15px;">-</td>
+                    </tr>
+                    <tr>
+                      <th>Voter Name (English)</th>
+                      <td id="slip-nameEnglish">-</td>
+                    </tr>
+                    <tr>
+                      <th>लिंग / आयु (Gender / Age)</th>
+                      <td><span id="slip-gender">-</span> &nbsp;|&nbsp; <span id="slip-age">-</span> वर्ष</td>
+                    </tr>
+                    <tr>
+                      <th>जन्म तिथि (DOB)</th>
+                      <td id="slip-dob">-</td>
+                    </tr>
+                    <tr>
+                      <th>गृह संख्या (House No.)</th>
+                      <td id="slip-houseNo">-</td>
+                    </tr>
+                    <tr>
+                      <th>मोबाइल नं. 1 (Mobile 1)</th>
+                      <td id="slip-mobile1" style="font-family: monospace; font-weight: 700; color: #1e3a8a;">-</td>
+                    </tr>
+                    <tr>
+                      <th>मोबाइल नं. 2 (Mobile 2)</th>
+                      <td id="slip-mobile2" style="font-family: monospace; color: #475569;">-</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="slip-right-media">
+                <div class="slip-photo-box">
+                  <img id="slip-photo" src="" alt="Voter Photo" onerror="this.src='https://via.placeholder.com/135x160?text=No+Photo'">
+                  <div style="font-size: 10px; font-weight: bold; margin-top: 2px;">मतदाता फोटो</div>
+                </div>
+                <div class="slip-qr-box">
+                  <div id="slip-qrcode"></div>
+                  <div style="font-size: 9px; font-weight: bold; margin-top: 4px; color: #64748b;">SCAN VERIFY</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="slip-section-banner">पारिवारिक विवरण (Family Details)</div>
+            <table class="slip-table" style="margin-bottom: 12px;">
+              <tbody>
+                <tr>
+                  <th style="width: 25%;">पिता का नाम</th>
+                  <td id="slip-fatherHindi">-</td>
+                  <th style="width: 20%;">Father Name</th>
+                  <td id="slip-fatherEnglish">-</td>
+                </tr>
+                <tr>
+                  <th>पिता का EPIC नं.</th>
+                  <td id="slip-fatherEpic" colspan="3">-</td>
+                </tr>
+                <tr>
+                  <th>माता का नाम</th>
+                  <td id="slip-motherHindi">-</td>
+                  <th>Mother Name</th>
+                  <td id="slip-motherEnglish">-</td>
+                </tr>
+                <tr>
+                  <th>माता का EPIC नं.</th>
+                  <td id="slip-motherEpic" colspan="3">-</td>
+                </tr>
+                <tr>
+                  <th>पति का नाम</th>
+                  <td id="slip-husbandHindi">-</td>
+                  <th>Husband Name</th>
+                  <td id="slip-husbandEnglish">-</td>
+                </tr>
+                <tr>
+                  <th>पति का EPIC नं.</th>
+                  <td id="slip-husbandEpic" colspan="3">-</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="slip-section-banner">निवास व मतदान केंद्र का विवरण (Address & Polling Station)</div>
+            <table class="slip-table" style="margin-bottom: 12px;">
+              <tbody>
+                <tr>
+                  <th style="width: 25%;">पूर्ण पता (Address)</th>
+                  <td id="slip-address" colspan="3">वार्ड नं० 27 राजलदेसर, रतनगढ़, चूरू (पिन: 331802)</td>
+                </tr>
+                <tr>
+                  <th>अनुभाग (Section No.)</th>
+                  <td id="slip-anubhag">-</td>
+                  <th>अनुभाग का नाम व पता</th>
+                  <td id="slip-anubhagNameAddress">-</td>
+                </tr>
+                <tr>
+                  <th>मतदान केंद्र का भवन व पता</th>
+                  <td colspan="3" style="color: #1e3a8a;">यूनियन क्लब राजकीय बालिका उच्च माध्यमिक विद्यालय, बायां भाग, राजलदेसर</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="slip-section-banner">पहचान व विशेष स्थिति (Identity & Disability Details)</div>
+            <table class="slip-table" style="margin-bottom: 12px;">
+              <tbody>
+                <tr>
+                  <th style="width: 25%;">आधार नंबर (Aadhar No.)</th>
+                  <td id="slip-aadharNo">-</td>
+                  <th style="width: 25%;">दिव्यांगता स्थिति (Disability)</th>
+                  <td><span id="slip-disability">No</span> (प्रकार: <span id="slip-disabilityType">-</span>, प्रतिशत: <span id="slip-disabilityPercent">-</span>)</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="slip-footer-notes">
+              <div>
+                <p><strong>नोट:</strong> मतदान के समय यह पर्ची पहचान पत्र (EPIC/आधार/निर्धारित पहचान दस्तावेज) के साथ मान्य है।</p>
+                <p>प्रकाशन तिथि: 12-11-2026 &nbsp;|&nbsp; नियत तिथि को आयु: 01-01-2027</p>
+              </div>
+              <div class="slip-sig-box">
+                <div style="height: 35px;"></div>
+                निर्वाचक रजिस्ट्रीकरण अधिकारी / BLO के हस्ताक्षर
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer no-print">
+        <button class="btn btn-secondary" onclick="closeVoterSlip()">बंद करें</button>
+        <button class="btn btn-print" onclick="printVoterSlip()">
+          <i class="fa-solid fa-print"></i> A4 प्रिंट करें (Print A4)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Print Area for Voter List (24 Per Page) -->
+  <div id="voterListPrintArea" class="print-only-container"></div>
+
+  <!-- Dedicated Print Area for PwD List -->
+  <div id="pwdPrintArea" class="print-only-container"></div>
+
+  <!-- Dedicated Print Area for Age Filter List -->
+  <div id="agePrintArea" class="print-only-container"></div>
+
+  <!-- Dedicated Print Area for House-wise 20-25 per A4 page -->
+  <div id="housePrintArea" class="print-only-container"></div>
+
+  <!-- Dedicated Print Area for Serial No. Wise 20-25 per A4 page -->
+  <div id="sprintPrintArea" class="print-only-container"></div>
+
+  <!-- Dedicated Print Area for Landscape Full Master Table -->
+  <div class="print-list-header">
+    <h2 style="font-size: 16pt; font-weight: bold; margin-bottom: 2px;">निर्वाचन नामावली 2027 S20 राजस्थान</h2>
+    <p style="font-size: 10pt; font-weight: 600; margin-bottom: 4px;">
+      विधान सभा क्षेत्र : 23 - रतनगढ़ (सामान्य) &nbsp;|&nbsp; संसदीय क्षेत्र : 3 - चूरू (सामान्य) &nbsp;|&nbsp; भाग संख्या : 30
+    </p>
+    <p style="font-size: 9pt; color: #333;">
+      मतदान केंद्र : यूनियन क्लब राजकीय बालिका उच्च माध्यमिक विद्यालय, बायां भाग, राजलदेसर &nbsp;|&nbsp; कुल मतदाता : <span id="print-total-count">0</span>
+    </p>
+  </div>
+
+  <!-- Single Slip Print Area -->
+  <div id="singleSlipPrintArea" class="print-only-container"></div>
+
+  <!-- Batch Slips Print Area -->
+  <div id="allSlipsPrintArea" class="print-only-container"></div>
+
+  <!-- ============================================================
+       MODAL: ADD / EDIT VOTER MODAL
+       ============================================================ -->
+  <div id="voterFormModal" class="modal-overlay" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="formModalTitle"><i class="fa-solid fa-user-pen"></i> नया मतदाता जोड़ें / संशोधित करें</h3>
+        <button class="close-btn" onclick="closeFormModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="voterForm" onsubmit="handleFormSubmit(event)">
+          <input type="hidden" id="form-id">
+          
+          <div class="form-grid">
+            <div class="form-section-title">1. प्राथमिक विवरण (Basic Information)</div>
+            
+            <div class="form-group">
+              <label style="color: #1e3a8a; font-size: 15px; font-weight: 900;">क्र. सं. (S.No.) * <span style="font-size:11px; color:#dc2626; font-weight:800;">(Primary Key)</span></label>
+              <input type="number" id="form-sno" class="form-control big-input-sno" required min="1">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #0369a1; font-size: 15px; font-weight: 900;">EPIC नंबर (Voter EPIC No) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span></label>
+              <input type="text" id="form-epic" class="form-control big-input-epic" placeholder="उदा. YHD1412378">
+            </div>
+
+            <div class="form-group">
+              <label style="color: #065f46; font-size: 15px; font-weight: 900;">गृह संख्या (House No.)</label>
+              <input type="text" id="form-houseNo" class="form-control big-input-house" placeholder="उदा. 75">
+            </div>
+
+            <div class="form-group">
+              <label>निर्वाचक का नाम (Hindi) *</label>
+              <input type="text" id="form-nameHindi" class="form-control" required placeholder="उदा. अब्दुल सत्तार">
+            </div>
+
+            <div class="form-group">
+              <label>Voter Name (English)</label>
+              <input type="text" id="form-nameEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>आयु (Age) <span id="form-age-badge" style="font-size:12px; font-weight:700; color:#16a34a; margin-left:6px;"></span></label>
+              <input type="number" id="form-age" class="form-control" min="18" max="120">
+            </div>
+
+            <div class="form-group">
+              <label>लिंग (Gender) *</label>
+              <select id="form-gender" class="form-control">
+                <option value="पुरुष">पुरुष (Male)</option>
+                <option value="महिला">महिला (Female)</option>
+                <option value="अन्य">अन्य (Other)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label style="color: #dc2626; font-weight: 800;">स्थिति (Status: जीवित / मृत) *</label>
+              <select id="form-voterStatus" class="form-control" style="font-weight: 800;">
+                <option value="जीवित">✅ जीवित (Alive)</option>
+                <option value="मृत">❌ मृत (Dead)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>जन्म तिथि (Date of Birth) <span id="form-dob-badge" style="font-size:11px; font-weight:600; color:#0284c7; margin-left:6px;"></span></label>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="form-dob" class="form-control" placeholder="उदा. 1990 (ऑटो 01/01/1990) या 15/08/1990" style="flex: 1;">
+                <input type="date" id="form-dob-picker" class="form-control" style="width: 44px; padding: 6px; cursor: pointer;" title="कैलेंडर से तारीख चुनें">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>मोबाइल नं. 1 (10 अंक) <span id="form-mobile1-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="tel" id="form-mobile1" class="form-control" inputmode="numeric" maxlength="10" placeholder="10 अंकों का मोबाइल नं.">
+            </div>
+
+            <div class="form-group">
+              <label>मोबाइल नं. 2 (10 अंक) <span id="form-mobile2-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="tel" id="form-mobile2" class="form-control" inputmode="numeric" maxlength="10" placeholder="वैकल्पिक मोबाइल नं.">
+            </div>
+
+            <div class="form-section-title">2. पारिवारिक विवरण (Family Relations)</div>
+
+            <div class="form-group">
+              <label>पिता का नाम (Hindi)</label>
+              <input type="text" id="form-fatherHindi" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>Father Name (English)</label>
+              <input type="text" id="form-fatherEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>माता का नाम (Hindi)</label>
+              <input type="text" id="form-motherHindi" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>Mother Name (English)</label>
+              <input type="text" id="form-motherEnglish" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>पति का नाम (Hindi)</label>
+              <input type="text" id="form-husbandHindi" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>Husband Name (English)</label>
+              <input type="text" id="form-husbandEnglish" class="form-control">
+            </div>
+
+            <div class="form-section-title">3. अनुभाग का नाम व पता (Section)</div>
+
+            <div class="form-group full-width">
+              <label>अनुभाग का नाम व पता</label>
+              <input type="text" id="form-anubhagNameAddress" class="form-control" value="1-मोहन लाल बारूपाल के धर के पास,वार्ड नं॰ 27 राजलदेसर">
+            </div>
+
+            <div class="form-section-title">4. पहचान पत्र, फोटो व दस्तावेज़ (ID, Photo & Documents)</div>
+
+            <div class="form-group">
+              <label>आधार नंबर (12 अंक) <span id="form-aadharNo-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="text" id="form-aadharNo" class="form-control" inputmode="numeric" maxlength="12" placeholder="12 अंकों का आधार नंबर">
+            </div>
+
+            <div class="form-group">
+              <label style="font-weight: 700; color: #1e3a8a;">
+                <i class="fa-solid fa-camera" style="color: #0284c7;"></i> मतदाता फोटो <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span>
+              </label>
+              <input type="file" id="form-photo-file" accept="image/*" style="display:none;" onchange="handlePhotoSelect(this, 'form-photo')">
+              <input type="file" id="form-photo-camera" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoSelect(this, 'form-photo')">
+              <input type="hidden" id="form-photo">
+              
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('form-photo-file').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 6px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                  <i class="fa-solid fa-folder-open" style="color: #0284c7;"></i> गैलरी / कंप्यूटर से चुनें
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('form-photo-camera').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 6px 12px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                  <i class="fa-solid fa-camera" style="color: #16a34a;"></i> कैमरा से फोटो लें
+                </button>
+              </div>
+              <div id="photo-preview-box" style="margin-top: 6px;"></div>
+            </div>
+
+            <div class="form-group">
+              <label><i class="fa-solid fa-file-arrow-up" style="color:#0284c7;"></i> दस्तावेज़ 1 (Document 1) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक: आधार / पहचान पत्र आदि)</span></label>
+              <input type="file" id="form-doc1-file" class="form-control" accept="image/*,application/pdf" onchange="uploadFile('form-doc1-file', 'form-doc1')">
+              <input type="hidden" id="form-doc1">
+              <div id="doc1-preview-box" style="margin-top: 4px;"></div>
+            </div>
+
+            <div class="form-group">
+              <label><i class="fa-solid fa-file-arrow-up" style="color:#0284c7;"></i> दस्तावेज़ 2 (Document 2) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक: राशन कार्ड / फॉर्म आदि)</span></label>
+              <input type="file" id="form-doc2-file" class="form-control" accept="image/*,application/pdf" onchange="uploadFile('form-doc2-file', 'form-doc2')">
+              <input type="hidden" id="form-doc2">
+              <div id="doc2-preview-box" style="margin-top: 4px;"></div>
+            </div>
+
+            <div class="form-section-title">5. दिव्यांगता विवरण (Disability Details)</div>
+
+            <div class="form-group">
+              <label>दिव्यांगता स्थिति (Disability)</label>
+              <select id="form-disability" class="form-control">
+                <option value="No" selected>No (सामान्य)</option>
+                <option value="Yes">Yes (दिव्यांग)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>दिव्यांगता प्रकार</label>
+              <input type="text" id="form-disabilityType" class="form-control">
+            </div>
+
+            <div class="form-group">
+              <label>दिव्यांगता %</label>
+              <input type="text" id="form-disabilityPercent" class="form-control">
+            </div>
+          </div>
+
+          <div class="modal-footer" style="margin-top: 24px; padding: 16px 0 0 0;">
+            <button type="button" class="btn btn-secondary" onclick="closeFormModal()">रद्द करें</button>
+            <button type="submit" class="btn btn-primary" id="formSubmitBtn">
+              <i class="fa-solid fa-floppy-disk"></i> सुरक्षित करें
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       MODAL: PHOTO CROPPER MODAL (फोटो क्रॉप, रोटेट व एडजस्ट)
+       ============================================================ -->
+  <div id="photoCropModal" class="modal-overlay" style="display: none; z-index: 10000;">
+    <div class="modal-card" style="max-width: 580px; width: 95%;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #0284c7); color: white; display: flex; justify-content: space-between; align-items: center; padding: 12px 20px;">
+        <h3 style="margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-crop-simple"></i> मतदाता फोटो क्रॉप करें (Crop Voter Photo)
+        </h3>
+        <button type="button" onclick="closeCropModal()" style="background: none; border: none; color: white; font-size: 24px; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px; background: #f8fafc;">
+        <!-- Canvas Viewport -->
+        <div style="position: relative; width: 100%; height: 360px; background: #0f172a; border-radius: 8px; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; user-select: none;">
+          <canvas id="cropperCanvas" width="500" height="360" style="width: 100%; height: 100%; cursor: grab; display: block;"></canvas>
+          <div style="position: absolute; bottom: 8px; left: 8px; font-size: 11px; color: #cbd5e1; background: rgba(0,0,0,0.6); padding: 3px 8px; border-radius: 4px; pointer-events: none;">
+            <i class="fa-solid fa-hand-pointer"></i> खींचकर सेट करें | माउस व्हील / दो उंगलियों से ज़ूम करें
+          </div>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px;">
+          <!-- Zoom Slider -->
+          <div style="display: flex; align-items: center; gap: 10px; background: white; padding: 8px 12px; border-radius: 6px; border: 1px solid #e2e8f0;">
+            <span style="font-size: 13px; font-weight: 700; color: #475569; min-width: 50px;">
+              <i class="fa-solid fa-magnifying-glass"></i> ज़ूम:
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="adjustCropZoom(-0.15)" style="padding: 3px 8px; font-weight: bold;" title="ज़ूम आउट">
+              <i class="fa-solid fa-minus"></i>
+            </button>
+            <input type="range" id="cropZoomSlider" min="0.2" max="4" step="0.05" value="1" style="flex: 1; cursor: pointer;" oninput="onCropZoomSlider(this.value)">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="adjustCropZoom(0.15)" style="padding: 3px 8px; font-weight: bold;" title="ज़ूम इन">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+
+          <!-- Ratio & Rotate Controls -->
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center;">
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <span style="font-size: 12px; font-weight: 700; color: #475569;">अनुपात:</span>
+              <button type="button" id="cropAspectPassport" class="btn btn-sm btn-primary" onclick="setCropAspectRatio(3/4, 'cropAspectPassport')" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">
+                <i class="fa-solid fa-id-card"></i> 3:4 (पासपोर्ट)
+              </button>
+              <button type="button" id="cropAspectSquare" class="btn btn-sm btn-secondary" onclick="setCropAspectRatio(1, 'cropAspectSquare')" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">
+                <i class="fa-regular fa-square"></i> 1:1 (चौकोर)
+              </button>
+            </div>
+
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="rotateCropImage()" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">
+                <i class="fa-solid fa-rotate-right"></i> 90° घुमाएँ
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="resetCropTransform()" style="padding: 4px 10px; font-size: 12px; font-weight: 600;" title="रीसेट करें">
+                <i class="fa-solid fa-arrow-rotate-left"></i> रीसेट
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer Action Buttons -->
+        <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeCropModal()">
+            रद्द करें
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="applyOriginalPhotoWithoutCrop()" style="font-weight: 600;">
+              बिना क्रॉप के सीधा लगाएं
+            </button>
+            <button type="button" id="btnApplyCroppedPhoto" class="btn btn-success" onclick="applyCroppedPhoto()" style="font-weight: 700; padding: 7px 18px;">
+              <i class="fa-solid fa-crop"></i> क्रॉप करके सुरक्षित करें
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Modal -->
+  <div id="deleteModal" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 450px;">
+      <div class="modal-header" style="background: #991b1b;">
+        <h3><i class="fa-solid fa-triangle-exclamation"></i> मतदाता हटाएं?</h3>
+        <button class="close-btn" onclick="closeDeleteModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p>क्या आप सुनिश्चित हैं कि आप इस मतदाता को हटाना चाहते हैं?</p>
+        <p style="margin-top: 10px; font-weight: bold; color: #1e293b;" id="deleteVoterInfo"></p>
+        <input type="hidden" id="deleteVoterId">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeDeleteModal()">रद्द करें</button>
+        <button class="btn btn-danger" onclick="confirmDelete()">
+          <i class="fa-solid fa-trash-can"></i> हटाएं
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Print Modal -->
+  <div id="batchPrintModal" class="modal-overlay" style="display: none;" onclick="closeBatchPrintModal(event)">
+    <div class="modal-container" style="max-width: 580px;" onclick="event.stopPropagation()">
+      <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #0284c7); color: white;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <i class="fa-solid fa-address-card" style="font-size: 20px;"></i>
+          <h2 style="font-size: 18px; margin: 0; color: white;">सभी मतदाताओं की विवरण पर्चियां प्रिंट करें (Batch Print)</h2>
+        </div>
+        <button class="close-btn" style="color: white;" onclick="closeBatchPrintModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p style="color: #475569; font-size: 14px; margin-bottom: 16px;">
+          इस विकल्प द्वारा आप प्रत्येक मतदाता की पूरी विवरण पर्ची (फोटो, क्यूआर कोड, मोबाइल व समस्त विवरण सहित) A4 पेपर पर प्रिंट कर सकते हैं।
+        </p>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+          <label style="font-weight: 700; color: #1e293b; display: block; margin-bottom: 8px;">
+            1. प्रिंट के लिए मतदाता श्रेणी चुनें:
+          </label>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="radio" name="batchScope" value="filtered" checked id="scopeFiltered">
+              <span>वर्तमान फ़िल्टर किए गए मतदाता (<b id="batchFilteredCountDisplay">0</b> मतदाता)</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="radio" name="batchScope" value="all" id="scopeAll">
+              <span>मतदाता सूची के सभी मतदाता (कुल <b id="batchAllCountDisplay">941</b> मतदाता)</span>
+            </label>
+          </div>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+          <label style="font-weight: 700; color: #1e293b; display: block; margin-bottom: 8px;">
+            2. प्रिंट लेआउट (A4 Page Layout):
+          </label>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="radio" name="batchLayout" value="1perPage" checked id="layout1">
+              <span>1 पर्ची प्रति A4 पृष्ठ (पूर्ण विवरण - Full Standard A4 Sheet)</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="radio" name="batchLayout" value="2perPage" id="layout2">
+              <span>2 पर्चियां प्रति A4 पृष्ठ (कागज़ बचत - Paper Saver 2 Slips/Page)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="batchPrintProgress" style="display: none; margin-top: 15px;">
+          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #1e3a8a; font-weight: 600; margin-bottom: 6px;">
+            <span id="batchProgressLabel">पर्चियां तैयार की जा रही हैं...</span>
+            <span id="batchProgressPercent">0%</span>
+          </div>
+          <div style="height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden;">
+            <div id="batchProgressBar" style="height: 100%; width: 0%; background: #0284c7; transition: width 0.15s ease;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="padding: 14px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 10px;">
+        <button class="btn btn-secondary" onclick="closeBatchPrintModal()">रद्द करें</button>
+        <button class="btn btn-primary" id="btnStartBatchPrint" onclick="executeBatchPrint()">
+          <i class="fa-solid fa-print"></i> प्रिंट शुरू करें (Generate & Print)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo 5x Zoom Modal -->
+  <div id="photoZoomModal" class="modal-overlay" style="display: none;" onclick="closePhotoZoom(event)">
+    <div class="photo-zoom-card" onclick="event.stopPropagation()">
+      <div class="photo-zoom-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span class="badge" style="background: #16a34a; color: white; font-size: 12px; padding: 4px 10px;">
+            <i class="fa-solid fa-image"></i> मूल स्पष्ट आकार (620x550 HD View)
+          </span>
+          <span id="zoomVoterName" style="font-weight: 700; color: #1e3a8a; font-size: 15px;"></span>
+        </div>
+        <button class="close-btn" onclick="closePhotoZoom()">&times;</button>
+      </div>
+      <div class="photo-zoom-body">
+        <div class="photo-5x-wrapper" id="photo5xWrapper">
+          <img id="zoomModalImg" src="" alt="Voter Photo 5x">
+        </div>
+        <div class="photo-meta-info" id="zoomMetaInfo"></div>
+      </div>
+      <div class="photo-zoom-footer">
+        <button class="btn btn-secondary btn-sm" onclick="toggleZoomMode()">
+          <i class="fa-solid fa-arrows-rotate"></i> ज़ूम साइज़ बदलें
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="closePhotoZoom()">
+          <i class="fa-solid fa-check"></i> बंद करें
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="static_api.js?v=1.0"></script>
+  <script src="app.js?v=3.6"></script>
+</body>
+</html>
