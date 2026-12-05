@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# ALL Image & Media Folders (excluded per user request)
+sir/
+voter photo/
+voter list/
+public/photos/
+public/qrcodes/
+public/uploads/
+public/*.jpg
+public/*.jpeg
+public/*.png
+
+# Models & Backups & Temporary OCR caches
+models/
+data/*.bak*
+data/sir_*.json
+scripts/*.json
+scripts/*.jpg
+scripts/crop_test/
+scripts/test_p1_crops/
+scripts/__pycache__/
+.DS_Store
+Thumbs.db
