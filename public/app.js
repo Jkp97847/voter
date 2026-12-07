@@ -2104,12 +2104,22 @@ function toggleZoomMode() {
 
 
 // ============================================================
-// MULTI-TAB CONTROLLER (All, VoterList 24/Page, HouseWise, Verification, PwD, Age, QuickUpdate, Stats)
+// MULTI-TAB CONTROLLER (All, HousePrint, Sprint, QuickUpdate, Reports Hub)
 // ============================================================
 
 const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'sprint', 'verification', 'pwd', 'age', 'quickupdate', 'stats'];
+const REPORT_SUBTABS = ['reports', 'age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification'];
+let lastReportSubTab = 'age';
 
 function switchMainTab(tab) {
+  if (tab === 'reports') {
+    tab = lastReportSubTab || 'age';
+  }
+  const isReportTab = REPORT_SUBTABS.includes(tab);
+  if (isReportTab && tab !== 'reports') {
+    lastReportSubTab = tab;
+  }
+
   TABS.forEach(t => {
     const navEl = document.getElementById(`nav-${t}`);
     const viewEl = document.getElementById(`view-${t}`);
@@ -2125,6 +2135,24 @@ function switchMainTab(tab) {
         viewEl.style.display = 'none';
         viewEl.classList.remove('active');
       }
+    }
+  });
+
+  // Highlight Reports top tab & toggle Reports Hub sub-bar
+  const navReports = document.getElementById('nav-reports');
+  if (navReports) {
+    if (isReportTab) navReports.classList.add('active');
+    else navReports.classList.remove('active');
+  }
+  const reportsHubBar = document.getElementById('reportsHubBar');
+  if (reportsHubBar) {
+    reportsHubBar.style.display = isReportTab ? 'block' : 'none';
+  }
+  ['age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification'].forEach(st => {
+    const subBtn = document.getElementById(`subnav-${st}`);
+    if (subBtn) {
+      if (st === tab) subBtn.classList.add('active');
+      else subBtn.classList.remove('active');
     }
   });
 
@@ -2155,6 +2183,119 @@ function switchMainTab(tab) {
     }, 100);
   } else if (tab === 'all') {
     fetchVoters();
+  }
+}
+
+// ============================================================
+// TOP ACTION LOOKUP MODAL (Update / Delete / EPIC Print)
+// ============================================================
+let currentTopActionMode = 'edit'; // 'edit' | 'delete' | 'slip'
+
+function openTopActionModal(mode) {
+  currentTopActionMode = mode;
+  const modal = document.getElementById('topActionLookupModal');
+  const hdr = document.getElementById('topActionModalHeader');
+  const title = document.getElementById('topActionModalTitle');
+  const batchWrap = document.getElementById('topActionBatchWrap');
+  const input = document.getElementById('topActionSearchInput');
+  if (!modal) return;
+
+  if (mode === 'edit') {
+    if (hdr) hdr.style.background = 'linear-gradient(135deg, #1d4ed8, #0284c7)';
+    if (title) title.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> मतदाता अपडेट करें (Update Voter)';
+    if (batchWrap) batchWrap.style.display = 'none';
+  } else if (mode === 'delete') {
+    if (hdr) hdr.style.background = 'linear-gradient(135deg, #991b1b, #dc2626)';
+    if (title) title.innerHTML = '<i class="fa-solid fa-trash-can"></i> मतदाता हटाएं (Delete Voter)';
+    if (batchWrap) batchWrap.style.display = 'none';
+  } else if (mode === 'slip') {
+    if (hdr) hdr.style.background = 'linear-gradient(135deg, #b45309, #d97706)';
+    if (title) title.innerHTML = '<i class="fa-solid fa-id-card"></i> EPIC / मतदाता पर्ची प्रिंट करें (EPIC Print)';
+    if (batchWrap) batchWrap.style.display = 'flex';
+  }
+
+  modal.style.display = 'flex';
+  if (input) {
+    const prefill = currentQuickVoter ? String(currentQuickVoter.sno || '') : '';
+    input.value = prefill;
+    handleTopActionSearch(prefill);
+    setTimeout(() => input.focus(), 60);
+  }
+}
+
+function closeTopActionModal() {
+  const modal = document.getElementById('topActionLookupModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function handleTopActionSearch(val) {
+  const resBox = document.getElementById('topActionResults');
+  if (!resBox) return;
+  const voters = await loadAllVotersForList();
+  const q = (val || '').trim();
+  let list = [];
+
+  if (!q) {
+    list = voters.slice(0, 8);
+  } else {
+    const qLow = q.toLowerCase();
+    const qClean = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (/^\d{1,4}$/.test(q)) {
+      const sNum = parseInt(q, 10);
+      const exactSno = voters.find(v => v.sno === sNum);
+      if (exactSno) list.push(exactSno);
+    }
+    voters.forEach(v => {
+      if (list.includes(v)) return;
+      const ep = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const nh = (v.nameHindi || '').toLowerCase();
+      const ne = (v.nameEnglish || '').toLowerCase();
+      if ((qClean && ep.includes(qClean)) || nh.includes(qLow) || ne.includes(qLow) || String(v.sno).includes(q)) {
+        list.push(v);
+      }
+    });
+    list = list.slice(0, 12);
+  }
+
+  if (list.length === 0) {
+    resBox.innerHTML = '<div style="color:#dc2626; text-align:center; padding:14px; font-weight:600;">कोई मतदाता नहीं मिला।</div>';
+    return;
+  }
+
+  const btnMeta = currentTopActionMode === 'edit'
+    ? { cls: 'btn-primary', icon: 'fa-pen-to-square', text: 'Update' }
+    : currentTopActionMode === 'delete'
+      ? { cls: 'btn-danger', icon: 'fa-trash-can', text: 'Delete' }
+      : { cls: 'btn-warning', icon: 'fa-print', text: 'EPIC Print' };
+
+  resBox.innerHTML = list.map(v => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc;">
+      <div style="min-width:0;">
+        <div style="font-weight:800; color:#0f172a; font-size:14px;">
+          <span style="background:#1e3a8a; color:white; padding:1px 7px; border-radius:4px; font-size:12px; margin-right:6px;">क्र. ${v.sno}</span>
+          ${v.nameHindi || '-'} <span style="font-weight:500; color:#475569; font-size:12px;">(${v.nameEnglish || '-'})</span>
+        </div>
+        <div style="font-size:12px; color:#64748b; margin-top:3px;">
+          EPIC: <b style="color:#1e3a8a;">${v.epic || '-'}</b> | मकान: ${v.houseNo || '-'} | पिता/पति: ${v.fatherHindi || v.husbandHindi || '-'}
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm ${btnMeta.cls}" onclick="executeTopActionOnVoter('${(v.id || v.sno).toString().replace(/'/g, "\\'")}')" style="white-space:nowrap; font-weight:700;">
+        <i class="fa-solid ${btnMeta.icon}"></i> ${btnMeta.text}
+      </button>
+    </div>
+  `).join('');
+}
+
+async function executeTopActionOnVoter(idOrSno) {
+  closeTopActionModal();
+  if (currentTopActionMode === 'edit') {
+    openEditModal(idOrSno);
+  } else if (currentTopActionMode === 'slip') {
+    openVoterSlip(idOrSno);
+  } else if (currentTopActionMode === 'delete') {
+    const voters = await loadAllVotersForList();
+    const v = voters.find(x => String(x.id) === String(idOrSno) || String(x.sno) === String(idOrSno));
+    if (v) openDeleteModal(v.id || v.sno, v.nameHindi || v.nameEnglish, v.epic);
   }
 }
 
