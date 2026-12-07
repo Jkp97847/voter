@@ -322,7 +322,8 @@
       }
       try {
         const res = await ORIGINAL_FETCH(input, init);
-        if (!backendChecked && res.status === 404) {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!backendChecked && (res.status === 404 || !ct.includes('application/json'))) {
           backendChecked = true;
           staticMode = true;
           return handleStaticApi(urlStr, init);
