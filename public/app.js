@@ -14,6 +14,50 @@ let searchDebounceTimer = null;
 let currentVoters = [];
 let paginationTotal = 941;
 let formMode = 'add'; // 'add' or 'edit'
+let currentSlipModalView = 'epic'; // 'epic' | 'slip'
+let currentSlipVoter = null;
+
+const PHOTO_CACHE_BUST = 'vpic2';
+const OFFLINE_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="88" height="108" viewBox="0 0 88 108">' +
+    '<rect width="88" height="108" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>' +
+    '<circle cx="44" cy="38" r="16" fill="#94a3b8"/>' +
+    '<path d="M16 94c0-15 12-26 28-26s28 11 28 26" fill="#94a3b8"/>' +
+  '</svg>'
+);
+
+function getVoterPhotoUrl(v) {
+  if (!v) return OFFLINE_PHOTO_FALLBACK;
+  let raw = v.photo || (v.sno ? `photos/voter_${v.sno}.jpg` : '');
+  if (!raw) return OFFLINE_PHOTO_FALLBACK;
+  if (raw.startsWith('/photos/')) {
+    raw = raw.slice(1); // relative 'photos/...' works on both localhost:3000 and /voter/ GitHub Pages
+  }
+  if (raw.startsWith('photos/') && !raw.includes('?')) {
+    return `${raw}?v=${PHOTO_CACHE_BUST}`;
+  }
+  return raw;
+}
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getEffectiveAge(v) {
+  if (!v) return null;
+  const calc = calculateAgeFromDob(v.dob);
+  if (calc !== null && !isNaN(calc)) return calc;
+  if (v.age !== null && v.age !== undefined && v.age !== '') {
+    const parsed = parseInt(v.age, 10);
+    return isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
 
 // Initialize on DOM Load
 document.addEventListener('DOMContentLoaded', () => {
@@ -501,7 +545,8 @@ function renderTable(voters) {
       ? '<span class="badge badge-yes">Yes</span>'
       : '<span class="badge badge-no">No</span>';
 
-    const photoSrc = v.photo || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50"><rect width="40" height="50" fill="%23e2e8f0"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2394a3b8" font-size="10">No Photo</text></svg>';
+    const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
 
     return `
       <tr id="row-${v.id || v.sno}" class="${isDead ? 'voter-dead' : ''}">
@@ -514,16 +559,16 @@ function renderTable(voters) {
         <!-- 3. voter status (जीवित / मृत) -->
         <td style="text-align: center;">${statusBadge}</td>
 
-        <!-- 4. voter epic no (Clickable for A4 Single Slip Print) -->
+        <!-- 4. voter epic no (Clickable for ECI EPIC Card & Print) -->
         <td>
-          <span class="epic-badge" onclick="openVoterSlip('${v.id || v.sno}')" title="A4 पेज प्रिंट के लिए क्लिक करें">
+          <span class="epic-badge" onclick="openVoterSlip('${v.id || v.sno}', 'epic')" title="EPIC कार्ड देखने व प्रिंट करने के लिए क्लिक करें">
             ${v.epic || '-'}
           </span>
         </td>
 
         <!-- 5. voter photo (5x Big view on click) -->
         <td style="text-align: center;">
-          <img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onclick="showPhoto5x('${photoSrc}', '${(v.nameHindi || '').replace(/'/g, "\\'")}', '${v.epic || ''}', '${v.sno || ''}', '${v.houseNo || ''}', '${v.gender || ''}')" title="5 गुना बड़ा देखने के लिए क्लिक करें" onerror="this.src='https://via.placeholder.com/44x52?text=Photo'">
+          <img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onclick="showPhoto5x('${photoSrc}', '${(v.nameHindi || '').replace(/'/g, "\\'")}', '${v.epic || ''}', '${v.sno || ''}', '${v.houseNo || ''}', '${effAge !== null ? effAge : ''}', '${v.gender || ''}')" title="5 गुना बड़ा देखने के लिए क्लिक करें" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
         </td>
 
         <!-- 6. mobile no 1 -->
@@ -542,8 +587,11 @@ function renderTable(voters) {
         <!-- 9. voter name (English) -->
         <td style="color: #334155;">${v.nameEnglish || '-'}</td>
 
-        <!-- 10. date of birth -->
-        <td>${v.dob || '-'}</td>
+        <!-- 10. age (calculated from DOB in years) -->
+        <td style="font-weight: 700; text-align: center; white-space: nowrap; color: #1e3a8a;">${effAge !== null ? `${effAge} Years` : '-'}</td>
+
+        <!-- 11. DOB -->
+        <td style="white-space: nowrap;">${v.dob || '-'}</td>
 
         <!-- 11. gender -->
         <td>${genderBadge}</td>
@@ -567,7 +615,7 @@ function renderTable(voters) {
         <td>${v.husbandEnglish || '-'}</td>
 
         <!-- 17. anubhag naam or pata -->
-        <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis;" title="${v.anubhagNameAddress || ''}">${v.anubhagNameAddress || '-'}</td>
+        <td title="${v.anubhagNameAddress || ''}">${v.anubhagNameAddress || '-'}</td>
 
         <!-- 19. aadhar no -->
         <td style="font-family: monospace;">${v.aadharNo || '-'}</td>
@@ -737,13 +785,221 @@ function quickFilter(type) {
 }
 
 // ============================================================
-// A4 SINGLE VOTER SLIP (PRINTING & VIEWING)
+// ECI DIGITAL EPIC CARD & A4 SINGLE VOTER SLIP
 // ============================================================
-async function openVoterSlip(idOrEpic) {
+const ECI_EMBLEM_SVG = `<svg viewBox="0 0 36 36" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="18" cy="18" r="16" fill="#fff" stroke="#1e3a8a" stroke-width="1.5"/>
+  <circle cx="18" cy="18" r="9.5" fill="none" stroke="#1e3a8a" stroke-width="1.3"/>
+  <circle cx="18" cy="18" r="2.2" fill="#1e3a8a"/>
+  <path d="M18 8.5V27.5M8.5 18H27.5M11.3 11.3L24.7 24.7M24.7 11.3L11.3 24.7" stroke="#1e3a8a" stroke-width="1"/>
+</svg>`;
+
+function getEpicRelationInfo(v) {
+  if (v.husbandHindi || v.husbandEnglish) {
+    return {
+      label: "पति का नाम / Husband's Name",
+      hi: v.husbandHindi || '-',
+      en: v.husbandEnglish || ''
+    };
+  }
+  if (v.fatherHindi || v.fatherEnglish) {
+    return {
+      label: "पिता का नाम / Father's Name",
+      hi: v.fatherHindi || '-',
+      en: v.fatherEnglish || ''
+    };
+  }
+  return {
+    label: "माता का नाम / Mother's Name",
+    hi: v.motherHindi || '-',
+    en: v.motherEnglish || ''
+  };
+}
+
+function getEpicQrText(v) {
+  const effAge = getEffectiveAge(v);
+  return `ELECTION COMMISSION OF INDIA - e-EPIC\nEPIC: ${v.epic || '-'}\nAC: 23-Ratangarh | Part: 30-Rajaldesar\nS.No: ${v.sno || '-'}\nName: ${v.nameHindi || ''} (${v.nameEnglish || ''})\nGender: ${v.gender || ''} | DOB: ${v.dob || ''} | Age: ${effAge !== null ? effAge : ''}\nRelation: ${v.husbandHindi || v.fatherHindi || v.motherHindi || ''}\nHouse: ${v.houseNo || '-'}`;
+}
+
+function renderEpicCardQR(qrId, v) {
+  const el = document.getElementById(qrId);
+  if (!el || typeof QRCode === 'undefined') return;
+  el.innerHTML = '';
+  new QRCode(el, {
+    text: getEpicQrText(v),
+    width: 80,
+    height: 80,
+    colorDark: '#0f2942',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function generateEpicCardHTML(v, qrId) {
+  const photoSrc = getVoterPhotoUrl(v);
+  const rel = getEpicRelationInfo(v);
+  const effAge = getEffectiveAge(v);
+  const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
+  const genderEn = v.gender === 'महिला' ? 'Female' : (v.gender === 'पुरुष' ? 'Male' : 'Other');
+  const fullAddr = [
+    v.houseNo ? `मकान नं. ${v.houseNo}` : '',
+    v.anubhagNameAddress || v.address || 'वार्ड नं० 27 राजलदेसर, रतनगढ़, चूरू (राज.) - 331802'
+  ].filter(Boolean).join(', ');
+  const todayStr = new Date().toLocaleDateString('en-IN');
+
+  return `
+    <div class="epic-sheet-wrapper">
+      <div class="epic-sheet-caption no-print">
+        <span><i class="fa-solid fa-id-card" style="color:#1e3a8a;"></i> <strong>मतदाता फोटो पहचान पत्र (e-EPIC Digital Card)</strong> &bull; मानक PVC आकार (85.6mm &times; 54mm)</span>
+        <span>क्र. सं.: <b>${escapeHtml(v.sno || '-')}</b> &bull; EPIC: <b style="font-family:monospace; color:#0369a1;">${escapeHtml(v.epic || '-')}</b></span>
+      </div>
+      <div class="epic-cards-pair">
+        <!-- FRONT SIDE -->
+        <div class="epic-card-slot">
+          <div class="epic-card-side-label no-print">आगे का भाग (Front Side)</div>
+          <div class="epic-card epic-card-front">
+            <div class="epic-tricolor-bar"></div>
+            <div class="epic-front-header">
+              <div class="epic-emblem-box">${ECI_EMBLEM_SVG}</div>
+              <div class="epic-header-titles">
+                <div class="epic-header-hi">भारत निर्वाचन आयोग</div>
+                <div class="epic-header-en">ELECTION COMMISSION OF INDIA</div>
+              </div>
+              <div class="epic-e-badge">e-EPIC</div>
+            </div>
+            <div class="epic-substrip">मतदाता फोटो पहचान पत्र &nbsp;|&nbsp; ELECTOR PHOTO IDENTITY CARD</div>
+            <div class="epic-number-row">
+              <span class="epic-number-value">${escapeHtml(v.epic || 'N/A')}</span>
+              <span class="epic-part-chip">भाग / Part: 30</span>
+            </div>
+            ${isDead ? '<div class="epic-dead-overlay">मृत / DEAD</div>' : ''}
+            <div class="epic-front-body">
+              <div class="epic-photo-col">
+                <div class="epic-photo-frame">
+                  <img src="${photoSrc}" alt="Voter Photo" onclick="showPhoto5x('${photoSrc}', '${escapeHtml(v.nameHindi || '')}', '${escapeHtml(v.epic || '')}', '${escapeHtml(v.sno || '')}', '${escapeHtml(v.houseNo || '')}', '${escapeHtml(v.age || '')}', '${escapeHtml(v.gender || '')}')" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
+                </div>
+                <div class="epic-sno-mini">क्र.सं. / S.No: ${escapeHtml(v.sno || '-')}</div>
+              </div>
+              <div class="epic-details-col">
+                <div class="epic-field-group">
+                  <span class="epic-field-label">नाम / Name</span>
+                  <div class="epic-field-val-hi">${escapeHtml(v.nameHindi || '-')}</div>
+                  <div class="epic-field-val-en">${escapeHtml(v.nameEnglish || '-')}</div>
+                </div>
+                <div class="epic-field-group">
+                  <span class="epic-field-label">${escapeHtml(rel.label)}</span>
+                  <div class="epic-field-val-hi">${escapeHtml(rel.hi)}</div>
+                  ${rel.en ? `<div class="epic-field-val-en">${escapeHtml(rel.en)}</div>` : ''}
+                </div>
+                <div class="epic-inline-row">
+                  <div class="epic-field-group">
+                    <span class="epic-field-label">लिंग / Gender</span>
+                    <div class="epic-field-val-hi" style="font-size:10px;">${escapeHtml(v.gender || '-')} / ${genderEn}</div>
+                  </div>
+                  <div class="epic-field-group">
+                    <span class="epic-field-label">जन्म तिथि / आयु (DOB / Age)</span>
+                    <div class="epic-field-val-hi" style="font-size:10px;">${escapeHtml(v.dob || '-')} (${effAge !== null ? effAge : '-'} वर्ष)</div>
+                  </div>
+                </div>
+              </div>
+              <div class="epic-ghost-box">
+                <img src="${photoSrc}" alt="" onerror="this.style.display='none'">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BACK SIDE -->
+        <div class="epic-card-slot">
+          <div class="epic-card-side-label no-print">पीछे का भाग (Back Side)</div>
+          <div class="epic-card epic-card-back">
+            <div class="epic-tricolor-bar"></div>
+            <div class="epic-back-header">
+              <span>भारत निर्वाचन आयोग &bull; ECI</span>
+              <span style="font-family:monospace; color:#fde68a;">EPIC: ${escapeHtml(v.epic || 'N/A')}</span>
+            </div>
+            <div class="epic-back-body">
+              <div class="epic-qr-col">
+                <div class="epic-qr-frame" id="${escapeHtml(qrId)}"></div>
+                <div class="epic-qr-meta">
+                  <div>क्र.सं.: <b>${escapeHtml(v.sno || '-')}</b></div>
+                  <div>मकान: <b>${escapeHtml(v.houseNo || '-')}</b></div>
+                </div>
+              </div>
+              <div class="epic-back-details">
+                <div>
+                  <span class="epic-field-label">पता / Address</span>
+                  <div class="epic-address-text">${escapeHtml(fullAddr)}</div>
+                </div>
+                <div>
+                  <span class="epic-field-label">विधान सभा क्षेत्र एवं संख्या / Assembly Constituency</span>
+                  <div style="font-weight:700; color:#1e3a8a;">23 - रतनगढ़ (सामान्य) &nbsp;|&nbsp; भाग: 30 - राजलदेसर</div>
+                </div>
+                <div>
+                  <span class="epic-field-label">मतदान केंद्र / Polling Station</span>
+                  <div style="font-weight:600; font-size:9px; color:#334155;">यूनियन क्लब रा.बा.उ.मा.वि., बायां भाग, राजलदेसर</div>
+                </div>
+                <div class="epic-ero-row">
+                  <div style="font-size:8px; color:#475569;">दिनांक: ${todayStr}</div>
+                  <div class="epic-ero-sig">
+                    <div>निर्वाचक रजिस्ट्रीकरण अधिकारी</div>
+                    <div style="font-weight:600; color:#475569;">ERO, 23-रतनगढ़</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="epic-back-footer">
+              यह मतदाता पहचान पत्र का डिजिटल प्रतिरूप (e-EPIC) है &bull; सत्यापन हेतु QR कोड स्कैन करें
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function switchSlipModalView(mode) {
+  currentSlipModalView = (mode === 'slip') ? 'slip' : 'epic';
+  const epicBox = document.getElementById('epicCardViewContainer');
+  const slipBox = document.getElementById('printableA4Slip');
+  const titleEl = document.getElementById('slipModalTitle');
+  const btnEpic = document.getElementById('btnViewModeEpic');
+  const btnSlip = document.getElementById('btnViewModeSlip');
+  const btnHeaderPrint = document.getElementById('btnModalPrintSlipOrEpic');
+  const btnFooterPrint = document.getElementById('btnFooterPrintSlipOrEpic');
+
+  if (currentSlipModalView === 'epic') {
+    if (epicBox) epicBox.style.display = 'flex';
+    if (slipBox) slipBox.style.display = 'none';
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-id-card"></i> मतदाता पहचान पत्र (ECI EPIC Card)';
+    if (btnEpic) btnEpic.className = 'btn btn-sm btn-warning';
+    if (btnSlip) btnSlip.className = 'btn btn-sm btn-secondary';
+    if (btnHeaderPrint) btnHeaderPrint.innerHTML = '<i class="fa-solid fa-print"></i> EPIC प्रिंट करें';
+    if (btnFooterPrint) btnFooterPrint.innerHTML = '<i class="fa-solid fa-print"></i> EPIC प्रिंट करें (Print)';
+  } else {
+    if (epicBox) epicBox.style.display = 'none';
+    if (slipBox) slipBox.style.display = 'block';
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-file-lines"></i> मतदाता सूचना पर्ची (Voter Information Slip - A4 Print)';
+    if (btnEpic) btnEpic.className = 'btn btn-sm btn-secondary';
+    if (btnSlip) btnSlip.className = 'btn btn-sm btn-warning';
+    if (btnHeaderPrint) btnHeaderPrint.innerHTML = '<i class="fa-solid fa-print"></i> A4 पेज प्रिंट करें';
+    if (btnFooterPrint) btnFooterPrint.innerHTML = '<i class="fa-solid fa-print"></i> A4 प्रिंट करें (Print A4)';
+  }
+}
+
+async function openVoterSlip(idOrEpic, initialMode = 'epic') {
   try {
     const res = await fetch(`/api/voters/${encodeURIComponent(idOrEpic)}`);
     if (!res.ok) throw new Error('Voter not found');
     const v = await res.json();
+    currentSlipVoter = v;
+
+    // Render ECI EPIC Card (Front & Back)
+    const epicContainer = document.getElementById('epicCardViewContainer');
+    if (epicContainer) {
+      epicContainer.innerHTML = generateEpicCardHTML(v, 'modal-epic-qrcode');
+      renderEpicCardQR('modal-epic-qrcode', v);
+    }
 
     document.getElementById('slip-sno').textContent = v.sno || '-';
     document.getElementById('slip-epic').textContent = v.epic || '-';
@@ -751,7 +1007,8 @@ async function openVoterSlip(idOrEpic) {
     document.getElementById('slip-nameHindi').innerHTML = (v.nameHindi || '-') + (isDead ? ' <span style="background:#dc2626; color:white; font-size:14px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:8px;">❌ मृत (DEAD)</span>' : '');
     document.getElementById('slip-nameEnglish').textContent = v.nameEnglish || '-';
     document.getElementById('slip-gender').textContent = v.gender || '-';
-    document.getElementById('slip-age').textContent = v.age || '-';
+    const effSlipAge = getEffectiveAge(v);
+    document.getElementById('slip-age').textContent = effSlipAge !== null ? effSlipAge : '-';
     document.getElementById('slip-dob').textContent = v.dob || '-';
     document.getElementById('slip-houseNo').textContent = v.houseNo || '-';
     document.getElementById('slip-mobile1').textContent = v.mobile1 || '-';
@@ -780,11 +1037,8 @@ async function openVoterSlip(idOrEpic) {
 
     // Photo
     const slipPhoto = document.getElementById('slip-photo');
-    if (v.photo) {
-      slipPhoto.src = v.photo;
-    } else {
-      slipPhoto.src = 'https://via.placeholder.com/135x160?text=No+Photo';
-    }
+    slipPhoto.src = getVoterPhotoUrl(v);
+    slipPhoto.onerror = () => { slipPhoto.onerror = null; slipPhoto.src = OFFLINE_PHOTO_FALLBACK; };
     slipPhoto.onclick = () => {
       showPhoto5x(slipPhoto.src, v.nameHindi, v.epic, v.sno, v.houseNo, v.age, v.gender);
     };
@@ -799,7 +1053,7 @@ async function openVoterSlip(idOrEpic) {
       aadharRow.style.display = 'none';
     }
 
-    // Generate Scannable QR Code
+    // Generate Scannable QR Code for Slip
     const qrContainer = document.getElementById('slip-qrcode');
     qrContainer.innerHTML = '';
     if (typeof QRCode !== 'undefined') {
@@ -814,6 +1068,7 @@ async function openVoterSlip(idOrEpic) {
       });
     }
 
+    switchSlipModalView(initialMode);
     document.getElementById('voterSlipModal').style.display = 'flex';
   } catch (err) {
     alert('मतदाता विवरण प्राप्त करने में त्रुटि हुई: ' + err.message);
@@ -825,16 +1080,26 @@ function closeVoterSlip() {
 }
 
 function printVoterSlip() {
-  const slipElement = document.getElementById('printableA4Slip');
   const printArea = document.getElementById('singleSlipPrintArea');
-  
-  if (!slipElement || !printArea) {
+  if (!printArea) {
     window.print();
     return;
   }
 
-  // Clone clean DOM into isolated print container to completely eliminate modal overflow
-  printArea.innerHTML = slipElement.outerHTML;
+  const isEpicMode = currentSlipModalView === 'epic' && currentSlipVoter;
+  if (isEpicMode) {
+    printArea.innerHTML = generateEpicCardHTML(currentSlipVoter, 'print-epic-qrcode');
+    renderEpicCardQR('print-epic-qrcode', currentSlipVoter);
+  } else {
+    const slipElement = document.getElementById('printableA4Slip');
+    if (!slipElement) {
+      window.print();
+      return;
+    }
+    printArea.innerHTML = slipElement.outerHTML;
+    const clonedSlip = printArea.querySelector('.a4-slip-container');
+    if (clonedSlip) clonedSlip.style.display = 'block';
+  }
 
   // Set portrait page orientation dynamically
   let styleEl = document.getElementById('printPageOrientationStyle');
@@ -845,8 +1110,8 @@ function printVoterSlip() {
   }
   styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 8mm 10mm !important; } }';
 
-  document.body.classList.remove('printing-list');
-  document.body.classList.add('printing-slip');
+  document.body.classList.remove('printing-list', 'printing-slip', 'printing-epic');
+  document.body.classList.add(isEpicMode ? 'printing-epic' : 'printing-slip');
 
   // Trigger print cleanly
   setTimeout(() => {
@@ -854,7 +1119,7 @@ function printVoterSlip() {
 
     // Clean up after print dialog
     setTimeout(() => {
-      document.body.classList.remove('printing-slip');
+      document.body.classList.remove('printing-slip', 'printing-epic');
       printArea.innerHTML = '';
       if (styleEl) styleEl.innerHTML = '';
     }, 1000);
@@ -938,7 +1203,7 @@ async function printFullListLandscape() {
 // BATCH ALL VOTER SLIPS PRINTING (A4 PORTRAIT)
 // ============================================================
 function generateSlipHTML(v) {
-  const photoSrc = v.photo || 'https://via.placeholder.com/135x160?text=No+Photo';
+  const photoSrc = getVoterPhotoUrl(v);
   const qrSrc = `/qrcodes/qr_${v.sno}.png`;
   const aadharRow = (v.aadharPhoto1 || v.aadharPhoto2)
     ? `<div class="aadhar-cards-preview" style="display: flex; gap: 15px; margin-top: 8px;">
@@ -1180,9 +1445,21 @@ async function executeBatchPrint() {
     progressPercent.textContent = '45%';
     progressLabel.textContent = `${votersToPrint.length} मतदाताओं की पर्चियां तैयार की जा रही हैं...`;
 
-    // Build slips HTML
+    // Build slips or EPIC cards HTML
     let outputHTML = '';
-    if (layout === '2perPage') {
+    const isEpicBatch = layout === 'epicCards';
+    if (isEpicBatch) {
+      for (let i = 0; i < votersToPrint.length; i += 2) {
+        const v1 = votersToPrint[i];
+        const v2 = votersToPrint[i + 1];
+        outputHTML += `
+          <div class="batch-epic-page">
+            ${generateEpicCardHTML(v1, `batch-epic-qr-${i}`)}
+            ${v2 ? generateEpicCardHTML(v2, `batch-epic-qr-${i + 1}`) : ''}
+          </div>
+        `;
+      }
+    } else if (layout === '2perPage') {
       for (let i = 0; i < votersToPrint.length; i += 2) {
         const v1 = votersToPrint[i];
         const v2 = votersToPrint[i + 1];
@@ -1204,10 +1481,15 @@ async function executeBatchPrint() {
     }
 
     printArea.innerHTML = outputHTML;
+    if (isEpicBatch) {
+      for (let i = 0; i < votersToPrint.length; i++) {
+        renderEpicCardQR(`batch-epic-qr-${i}`, votersToPrint[i]);
+      }
+    }
 
     progressBar.style.width = '100%';
     progressPercent.textContent = '100%';
-    progressLabel.textContent = 'पर्चियां तैयार हैं! प्रिंट विंडो खुल रही है...';
+    progressLabel.textContent = isEpicBatch ? 'EPIC कार्ड तैयार हैं! प्रिंट विंडो खुल रही है...' : 'पर्चियां तैयार हैं! प्रिंट विंडो खुल रही है...';
 
     // Set portrait style dynamically
     let styleEl = document.getElementById('printPageOrientationStyle');
@@ -1218,16 +1500,15 @@ async function executeBatchPrint() {
     }
     styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 8mm 10mm !important; } }';
 
-    document.body.classList.remove('printing-list');
-    document.body.classList.remove('printing-slip');
-    document.body.classList.add('printing-all-slips');
+    document.body.classList.remove('printing-list', 'printing-slip', 'printing-epic', 'printing-all-slips', 'printing-all-epics');
+    document.body.classList.add(isEpicBatch ? 'printing-all-epics' : 'printing-all-slips');
 
     setTimeout(() => {
       window.print();
 
       // Clean up after print dialog closes
       setTimeout(() => {
-        document.body.classList.remove('printing-all-slips');
+        document.body.classList.remove('printing-all-slips', 'printing-all-epics');
         printArea.innerHTML = '';
         if (styleEl) styleEl.innerHTML = '';
         progressBox.style.display = 'none';
@@ -2379,7 +2660,8 @@ function renderVoterListPage(pageVal) {
 function generateA4PageHTML(pageVoters, pageNum, totalPages) {
   const cardsHtml = pageVoters.map(v => {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
-    const photoSrc = v.photo || `/photos/voter_${v.sno}.jpg`;
+    const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
     const relText = v.husbandHindi ? `पति: <b>${v.husbandHindi}</b>` : (v.fatherHindi ? `पिता: <b>${v.fatherHindi}</b>` : 'पिता: -');
     const motherText = v.motherHindi ? `<b>${v.motherHindi}</b>` : '-';
     const mobText = v.mobile1 ? v.mobile1 : (v.mobile2 ? v.mobile2 : '-');
@@ -2502,15 +2784,16 @@ async function fetchPwDVoters() {
       const statusBadge = isDead 
         ? '<span class="badge badge-dead"><i class="fa-solid fa-xmark"></i> मृत</span>' 
         : '<span class="badge badge-alive"><i class="fa-solid fa-check"></i> जीवित</span>';
-      const photoSrc = v.photo || `/photos/voter_${v.sno}.jpg`;
+      const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
       const relName = v.husbandHindi ? `पति: ${v.husbandHindi}` : (v.fatherHindi ? `पिता: ${v.fatherHindi}` : '-');
       return `
         <tr class="${isDead ? 'voter-dead' : ''}">
           <td style="font-weight:900; color:#dc2626; text-align:center;">${v.sno}</td>
           <td style="font-weight:900; color:#dc2626; text-align:center;">${v.houseNo || '-'}</td>
           <td style="text-align:center;">${statusBadge}</td>
-          <td><span class="epic-badge" onclick="openVoterSlip('${v.id}')">${v.epic || '-'}</span></td>
-          <td style="text-align:center;"><img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.src='https://via.placeholder.com/44x52?text=Photo'"></td>
+          <td><span class="epic-badge" onclick="openVoterSlip('${v.id}', 'epic')">${v.epic || '-'}</span></td>
+          <td style="text-align:center;"><img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;"></td>
           <td style="font-weight:700;">${v.nameHindi || '-'}</td>
           <td>${relName}</td>
           <td>${v.motherHindi || '-'}</td>
@@ -2645,15 +2928,16 @@ async function applyCustomAgeFilter() {
       const statusBadge = isDead 
         ? '<span class="badge badge-dead"><i class="fa-solid fa-xmark"></i> मृत</span>' 
         : '<span class="badge badge-alive"><i class="fa-solid fa-check"></i> जीवित</span>';
-      const photoSrc = v.photo || `/photos/voter_${v.sno}.jpg`;
+      const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
       const relName = v.husbandHindi ? `पति: ${v.husbandHindi}` : (v.fatherHindi ? `पिता: ${v.fatherHindi}` : '-');
       return `
         <tr class="${isDead ? 'voter-dead' : ''}">
           <td style="font-weight:900; color:#dc2626; text-align:center;">${v.sno}</td>
           <td style="font-weight:900; color:#dc2626; text-align:center;">${v.houseNo || '-'}</td>
           <td style="text-align:center;">${statusBadge}</td>
-          <td><span class="epic-badge" onclick="openVoterSlip('${v.id}')">${v.epic || '-'}</span></td>
-          <td style="text-align:center;"><img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.src='https://via.placeholder.com/44x52?text=Photo'"></td>
+          <td><span class="epic-badge" onclick="openVoterSlip('${v.id}', 'epic')">${v.epic || '-'}</span></td>
+          <td style="text-align:center;"><img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;"></td>
           <td style="font-weight:700;">${v.nameHindi || '-'}</td>
           <td>${relName}</td>
           <td>${v.motherHindi || '-'}</td>
@@ -2880,7 +3164,7 @@ async function loadVoterIntoQuickForm(v) {
   if (qbHouse) qbHouse.textContent = `मकान: ${v.houseNo || '-'}`;
   document.getElementById('quick-header-name').textContent = v.nameHindi || v.nameEnglish || 'मतदाता';
   const photoEl = document.getElementById('quick-header-photo');
-  photoEl.src = v.photo || `/photos/voter_${v.sno}.jpg`;
+  photoEl.src = getVoterPhotoUrl(v);
 
   document.getElementById('quick-id').value = v.id || '';
   document.getElementById('quick-sno').value = v.sno || '';
@@ -3580,14 +3864,15 @@ function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
     const relation = v.husbandHindi ? `पति: ${v.husbandHindi}` : (v.fatherHindi ? `पिता: ${v.fatherHindi}` : (v.motherHindi ? `माता: ${v.motherHindi}` : '-'));
     const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
     const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
-    const photoSrc = v.photo ? v.photo : `/photos/voter_${v.sno}.jpg`;
+    const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
 
     rowsHtml += `
       <tr class="${isDead ? 'hp-voter-dead' : ''}">
         <td style="text-align:center;"><span class="hp-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
         <td style="text-align:center;"><span class="hp-badge-house">म.${v.houseNo || '-'}</span></td>
         <td style="text-align:center; padding:1px;">
-          <img src="${photoSrc}" onerror="this.onerror=null; this.src='/photos/voter_1.jpg';" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
+          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
         </td>
         <td style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
           <span class="hp-name-hi">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span class="hp-name-en">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="hp-dead-badge">❌मृत</span>' : ''}
@@ -3878,14 +4163,15 @@ function generateSpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
     const relation = v.husbandHindi ? `पति: ${v.husbandHindi}` : (v.fatherHindi ? `पिता: ${v.fatherHindi}` : (v.motherHindi ? `माता: ${v.motherHindi}` : '-'));
     const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
     const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
-    const photoSrc = v.photo ? v.photo : `/photos/voter_${v.sno}.jpg`;
+    const photoSrc = getVoterPhotoUrl(v);
+    const effAge = getEffectiveAge(v);
 
     rowsHtml += `
       <tr class="${isDead ? 'sp-voter-dead' : ''}">
         <td style="text-align:center;"><span class="sp-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
         <td style="text-align:center;"><span class="sp-badge-house">म.${v.houseNo || '-'}</span></td>
         <td style="text-align:center; padding:1px;">
-          <img src="${photoSrc}" onerror="this.onerror=null; this.src='/photos/voter_1.jpg';" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
+          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
         </td>
         <td style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
           <span class="sp-name-hi">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span class="sp-name-en">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="sp-dead-badge">❌मृत</span>' : ''}
@@ -4136,7 +4422,7 @@ async function verifLoadVoter(index) {
 
   const imgEl = document.getElementById('verifVoterImg');
   if (imgEl) {
-    imgEl.src = v.photo || `/photos/voter_${v.sno}.jpg`;
+    imgEl.src = getVoterPhotoUrl(v);
   }
 
   document.getElementById('verif-id').value = v.id || '';

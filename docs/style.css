@@ -382,7 +382,9 @@ body {
 }
 
 .voters-table {
-  width: 100%;
+  width: auto;
+  min-width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   white-space: nowrap;
   font-size: 12.5px;
@@ -391,7 +393,7 @@ body {
 .voters-table th {
   background: #1e293b;
   color: #f8fafc;
-  padding: 10px 12px;
+  padding: 8px 9px;
   text-align: left;
   font-weight: 600;
   position: sticky;
@@ -401,6 +403,8 @@ body {
   user-select: none;
   cursor: pointer;
   transition: background-color 0.2s;
+  width: auto;
+  white-space: nowrap;
 }
 
 .voters-table th:hover {
@@ -408,10 +412,10 @@ body {
 }
 
 .voters-table th .th-content {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 5px;
 }
 
 .voters-table th .sort-indicator {
@@ -425,10 +429,12 @@ body {
 }
 
 .voters-table td {
-  padding: 8px 12px;
+  padding: 6px 9px;
   border-bottom: 1px solid #e2e8f0;
   border-right: 1px solid #f1f5f9;
   vertical-align: middle;
+  width: auto;
+  white-space: nowrap;
 }
 
 .voters-table tr:nth-child(even) td {
@@ -2574,5 +2580,504 @@ input[type="tel"],
   /* Cropper Canvas Container on Mobile */
   #cropperCanvas {
     max-height: 320px;
+  }
+
+  .epic-cards-pair {
+    flex-direction: column;
+    align-items: center;
+  }
+  .epic-card {
+    width: 100%;
+    max-width: 380px;
+    height: auto;
+    min-height: 235px;
+  }
+}
+
+/* ==========================================
+   ECI DIGITAL EPIC CARD (FRONT & BACK)
+   ========================================== */
+.slip-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  padding: 3px;
+  border-radius: 6px;
+}
+
+.epic-modal-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.epic-sheet-wrapper {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  width: 100%;
+  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.epic-sheet-caption {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #475569;
+  border-bottom: 1px dashed #cbd5e1;
+  padding-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.epic-cards-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.epic-card-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.epic-card-side-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.epic-card {
+  width: 396px;
+  height: 250px;
+  border-radius: 10px;
+  border: 1.5px solid #1e3a8a;
+  background: linear-gradient(145deg, #f8fbff 0%, #eef5ff 55%, #f5f9ff 100%);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  color: #0f172a;
+  font-family: 'Segoe UI', 'Noto Sans Devanagari', Arial, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.epic-tricolor-bar {
+  height: 5px;
+  width: 100%;
+  background: linear-gradient(90deg, #ff9933 0%, #ff9933 33.3%, #ffffff 33.3%, #ffffff 66.6%, #138808 66.6%, #138808 100%);
+  flex-shrink: 0;
+}
+
+.epic-front-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  background: linear-gradient(135deg, #0f2942 0%, #1e3a8a 100%);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.epic-emblem-box {
+  width: 28px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+}
+
+.epic-header-titles {
+  flex: 1;
+  text-align: center;
+  line-height: 1.18;
+}
+
+.epic-header-hi {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.epic-header-en {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #fde68a;
+}
+
+.epic-e-badge {
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.epic-substrip {
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-align: center;
+  padding: 2px 8px;
+  border-bottom: 1px solid #bfdbfe;
+  flex-shrink: 0;
+}
+
+.epic-number-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 10px 2px 10px;
+  border-bottom: 1px dashed #cbd5e1;
+  background: rgba(255, 255, 255, 0.72);
+  flex-shrink: 0;
+}
+
+.epic-number-value {
+  font-family: 'Courier New', monospace;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #0f2942;
+  letter-spacing: 0.8px;
+}
+
+.epic-part-chip {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #e0e7ff;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid #c7d2fe;
+}
+
+.epic-front-body {
+  display: flex;
+  gap: 10px;
+  padding: 7px 10px 6px 10px;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.epic-photo-col {
+  width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.epic-photo-frame {
+  width: 84px;
+  height: 108px;
+  border: 1.5px solid #1e3a8a;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.epic-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: pointer;
+}
+
+.epic-sno-mini {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #991b1b;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.epic-details-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 10.5px;
+  line-height: 1.25;
+  padding-right: 40px;
+}
+
+.epic-field-group {
+  margin-bottom: 2px;
+}
+
+.epic-field-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #475569;
+  display: block;
+}
+
+.epic-field-val-hi {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.epic-field-val-en {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1e3a8a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.epic-inline-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.epic-ghost-box {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 38px;
+  height: 46px;
+  opacity: 0.24;
+  border: 1px solid #64748b;
+  border-radius: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.epic-ghost-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(100%);
+}
+
+.epic-dead-overlay {
+  position: absolute;
+  top: 34px;
+  right: 10px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 3px;
+  z-index: 2;
+}
+
+/* Back Card */
+.epic-back-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  background: #1e3a8a;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.epic-back-body {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px 5px 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.epic-qr-col {
+  width: 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  border-right: 1px dashed #cbd5e1;
+  padding-right: 8px;
+}
+
+.epic-qr-frame {
+  width: 90px;
+  height: 90px;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.epic-qr-meta {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #334155;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.epic-back-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 9.5px;
+  line-height: 1.25;
+}
+
+.epic-address-text {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #0f172a;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.epic-ero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 4px;
+  margin-top: 2px;
+}
+
+.epic-ero-sig {
+  text-align: right;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #1e3a8a;
+  line-height: 1.15;
+}
+
+.epic-back-footer {
+  background: #f1f5f9;
+  border-top: 1px solid #cbd5e1;
+  padding: 3px 10px;
+  font-size: 8px;
+  color: #475569;
+  text-align: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* Print Rules for Single & Batch EPIC Cards */
+@media print {
+  body.printing-epic {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  body.printing-epic > *:not(#singleSlipPrintArea) {
+    display: none !important;
+  }
+
+  body.printing-epic #singleSlipPrintArea {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 4mm 0 !important;
+  }
+
+  body.printing-epic .epic-sheet-wrapper {
+    box-shadow: none !important;
+    border: 1px dashed #94a3b8 !important;
+    max-width: 100% !important;
+    padding: 8mm 6mm !important;
+    page-break-inside: avoid;
+  }
+
+  body.printing-epic .epic-cards-pair,
+  body.printing-all-epics .epic-cards-pair {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 8mm !important;
+    justify-content: center !important;
+  }
+
+  body.printing-epic .epic-card,
+  body.printing-all-epics .epic-card {
+    width: 85.6mm !important;
+    height: 54mm !important;
+    border: 1px solid #1e3a8a !important;
+    box-shadow: none !important;
+    border-radius: 2.5mm !important;
+    page-break-inside: avoid;
+  }
+
+  body.printing-all-epics > *:not(#allSlipsPrintArea) {
+    display: none !important;
+  }
+
+  body.printing-all-epics #allSlipsPrintArea {
+    display: block !important;
+  }
+
+  .batch-epic-page {
+    display: flex;
+    flex-direction: column;
+    gap: 8mm;
+    page-break-after: always;
+    padding: 4mm 0;
+  }
+
+  .batch-epic-page:last-child {
+    page-break-after: auto;
+  }
+
+  .batch-epic-page .epic-sheet-wrapper {
+    box-shadow: none !important;
+    border: 1px dashed #94a3b8 !important;
+    padding: 4mm !important;
+    page-break-inside: avoid;
   }
 }
