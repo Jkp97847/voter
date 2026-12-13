@@ -96,7 +96,7 @@
   function computeStats(voters) {
     const sections = new Set();
     const houses = new Set();
-    let male = 0, female = 0, other = 0, disabled = 0, withMobile = 0, withAadhar = 0, alive = 0, dead = 0;
+    let male = 0, female = 0, other = 0, disabled = 0, withMobile = 0, withAadhar = 0, alive = 0, dead = 0, unallotted = 0;
 
     voters.forEach((v) => {
       if (v.gender === 'पुरुष') male++;
@@ -108,6 +108,9 @@
       if (v.aadharNo) withAadhar++;
       if ((v.voterStatus || 'जीवित') === 'मृत') dead++;
       else alive++;
+      const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
+      const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
+      if (!hasSno || !hasEpic) unallotted++;
       if (v.anubhag) sections.add(v.anubhag);
     });
 
@@ -122,6 +125,7 @@
       withAadhar,
       alive,
       dead,
+      unallotted,
       sections: Array.from(sections).sort((a, b) => a - b)
     };
   }
@@ -190,9 +194,20 @@
     }
 
     list.sort((a, b) => {
+      if (sortField === 'sno') {
+        const hasA = a.sno !== undefined && a.sno !== null && String(a.sno).trim() !== '' && !isNaN(Number(a.sno));
+        const hasB = b.sno !== undefined && b.sno !== null && String(b.sno).trim() !== '' && !isNaN(Number(b.sno));
+        if (!hasA && !hasB) return String(a.id || '').localeCompare(String(b.id || ''));
+        if (!hasA) return 1;
+        if (!hasB) return -1;
+        const nA = Number(a.sno);
+        const nB = Number(b.sno);
+        if (nA !== nB) return sortOrder === 'desc' ? nB - nA : nA - nB;
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      }
       let valA = a[sortField] ?? '';
       let valB = b[sortField] ?? '';
-      if (sortField === 'sno' || sortField === 'age') {
+      if (sortField === 'age') {
         const nA = parseFloat(valA) || 0;
         const nB = parseFloat(valB) || 0;
         return sortOrder === 'desc' ? nB - nA : nA - nB;
@@ -241,12 +256,16 @@
 
     if (p === '/api/voters' && method === 'POST') {
       const body = JSON.parse((init && init.body) || '{}');
-      const reqSno = parseInt(body.sno, 10);
-      if (!reqSno || isNaN(reqSno) || reqSno <= 0) {
-        return jsonResponse({ error: 'मतदाता क्रमांक (S.No.) अनिवार्य है (Primary Key)।' }, 400);
-      }
-      if (voters.some((v) => parseInt(v.sno, 10) === reqSno)) {
-        return jsonResponse({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है।` }, 400);
+      const hasSno = body.sno !== undefined && body.sno !== null && String(body.sno).trim() !== '';
+      let reqSno = null;
+      if (hasSno) {
+        reqSno = Number(String(body.sno).trim());
+        if (!Number.isInteger(reqSno) || reqSno < 1) {
+          return jsonResponse({ error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' }, 400);
+        }
+        if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno)) {
+          return jsonResponse({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है।` }, 400);
+        }
       }
       const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
       if (cleanEpic && voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic)) {
@@ -261,6 +280,7 @@
         voterStatus: body.voterStatus || 'जीवित'
       };
       voters.push(newVoter);
+      voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
       saveStaticVoters(voters);
       return jsonResponse({ success: true, voter: newVoter }, 201);
     }
@@ -271,7 +291,7 @@
         (v) =>
           String(v.id) === id ||
           (v.epic && String(v.epic).toLowerCase() === id.toLowerCase()) ||
-          String(v.sno) === id
+          (v.sno !== null && v.sno !== undefined && String(v.sno) === id)
       );
 
       if (method === 'GET') {
@@ -281,10 +301,36 @@
 
       if (method === 'PUT') {
         if (idx === -1) return jsonResponse({ error: 'Voter not found' }, 404);
+        const existing = voters[idx];
         const body = JSON.parse((init && init.body) || '{}');
-        voters[idx] = { ...voters[idx], ...body };
+        let updatedSno = existing.sno !== undefined ? existing.sno : null;
+        if (body.sno !== undefined) {
+          const hasSno = body.sno !== null && String(body.sno).trim() !== '';
+          if (!hasSno) {
+            updatedSno = null;
+          } else {
+            const n = Number(String(body.sno).trim());
+            if (!Number.isInteger(n) || n < 1) {
+              return jsonResponse({ error: 'अमान्य मतदाता क्रमांक (S.No.)।' }, 400);
+            }
+            if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === n && String(v.id) !== String(existing.id))) {
+              return jsonResponse({ error: `मतदाता क्रमांक ${n} पहले से मौजूद है।` }, 400);
+            }
+            updatedSno = n;
+          }
+        }
+        let updatedEpic = existing.epic || null;
+        if (body.epic !== undefined) {
+          const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
+          if (cleanEpic && voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic && String(v.id) !== String(existing.id))) {
+            return jsonResponse({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद है।` }, 400);
+          }
+          updatedEpic = cleanEpic;
+        }
+        voters[idx] = { ...existing, ...body, sno: updatedSno, epic: updatedEpic };
+        voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
         saveStaticVoters(voters);
-        return jsonResponse({ success: true, voter: voters[idx] });
+        return jsonResponse({ success: true, voter: voters.find((v) => String(v.id) === String(existing.id)) || voters[idx] });
       }
 
       if (method === 'DELETE') {

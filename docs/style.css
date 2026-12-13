@@ -1159,6 +1159,10 @@ tr.hp-voter-dead td {
   display: none;
 }
 
+.print-only-inline {
+  display: none;
+}
+
 /* ==========================================
    PRINT MEDIA RULES
    ========================================== */
@@ -1181,6 +1185,26 @@ tr.hp-voter-dead td {
 
   .no-print, .modal-overlay, nav, header {
     display: none !important;
+  }
+
+  body.printing-list .col-hi-only,
+  body.printing-slip .col-hi-only,
+  body.printing-all-slips .col-hi-only {
+    display: none !important;
+  }
+
+  body.printing-list .screen-only-inline,
+  body.printing-housewise-list .screen-only-inline,
+  body.printing-slip .screen-only-inline,
+  body.printing-all-slips .screen-only-inline {
+    display: none !important;
+  }
+
+  body.printing-list .print-only-inline,
+  body.printing-housewise-list .print-only-inline,
+  body.printing-slip .print-only-inline,
+  body.printing-all-slips .print-only-inline {
+    display: inline !important;
   }
 
   tr.voter-dead td:not(.no-print) {
@@ -1617,14 +1641,17 @@ tr.hp-voter-dead td {
   }
 
   /* Age Print */
-  body.printing-age-list > *:not(#agePrintArea) {
+  body.printing-age-list > *:not(#agePrintArea),
+  body.printing-unallotted-list > *:not(#unallottedPrintArea) {
     display: none !important;
   }
-  body.printing-age-list #agePrintArea {
+  body.printing-age-list #agePrintArea,
+  body.printing-unallotted-list #unallottedPrintArea {
     display: block !important;
     width: 100% !important;
   }
-  body.printing-age-list #agePrintArea table {
+  body.printing-age-list #agePrintArea table,
+  body.printing-unallotted-list #unallottedPrintArea table {
     table-layout: auto !important;
     width: 100% !important;
   }
@@ -3052,6 +3079,177 @@ input[type="tel"],
     box-shadow: none !important;
     border-radius: 2.5mm !important;
     page-break-inside: avoid;
+    break-inside: avoid;
+    overflow: hidden !important;
+  }
+
+  body.printing-epic .epic-tricolor-bar,
+  body.printing-all-epics .epic-tricolor-bar {
+    height: 1.2mm !important;
+  }
+
+  body.printing-epic .epic-front-header,
+  body.printing-all-epics .epic-front-header {
+    padding: 1mm 2mm !important;
+    gap: 1.5mm !important;
+  }
+
+  body.printing-epic .epic-emblem-box,
+  body.printing-all-epics .epic-emblem-box {
+    width: 5.5mm !important;
+    height: 5.5mm !important;
+  }
+
+  body.printing-epic .epic-emblem-box svg,
+  body.printing-all-epics .epic-emblem-box svg {
+    width: 4.5mm !important;
+    height: 4.5mm !important;
+  }
+
+  body.printing-epic .epic-header-hi,
+  body.printing-all-epics .epic-header-hi {
+    font-size: 7.5pt !important;
+  }
+
+  body.printing-epic .epic-header-en,
+  body.printing-all-epics .epic-header-en {
+    font-size: 6pt !important;
+  }
+
+  body.printing-epic .epic-e-badge,
+  body.printing-all-epics .epic-e-badge {
+    font-size: 6pt !important;
+    padding: 0.4mm 1.2mm !important;
+  }
+
+  body.printing-epic .epic-substrip,
+  body.printing-all-epics .epic-substrip {
+    font-size: 6pt !important;
+    padding: 0.4mm 1.5mm !important;
+  }
+
+  body.printing-epic .epic-number-row,
+  body.printing-all-epics .epic-number-row {
+    padding: 0.6mm 2mm !important;
+  }
+
+  body.printing-epic .epic-number-value,
+  body.printing-all-epics .epic-number-value {
+    font-size: 9.5pt !important;
+  }
+
+  body.printing-epic .epic-part-chip,
+  body.printing-all-epics .epic-part-chip {
+    font-size: 6pt !important;
+    padding: 0.3mm 1.2mm !important;
+  }
+
+  body.printing-epic .epic-front-body,
+  body.printing-all-epics .epic-front-body {
+    padding: 1.2mm 2mm !important;
+    gap: 2mm !important;
+  }
+
+  body.printing-epic .epic-photo-col,
+  body.printing-all-epics .epic-photo-col {
+    width: 18.5mm !important;
+    gap: 0.6mm !important;
+  }
+
+  body.printing-epic .epic-photo-frame,
+  body.printing-all-epics .epic-photo-frame {
+    width: 17.5mm !important;
+    height: 22.5mm !important;
+  }
+
+  body.printing-epic .epic-sno-mini,
+  body.printing-all-epics .epic-sno-mini {
+    font-size: 5.8pt !important;
+    padding: 0.2mm 1mm !important;
+  }
+
+  body.printing-epic .epic-details-col,
+  body.printing-all-epics .epic-details-col {
+    padding-right: 9mm !important;
+    line-height: 1.15 !important;
+  }
+
+  body.printing-epic .epic-field-label,
+  body.printing-all-epics .epic-field-label {
+    font-size: 5.5pt !important;
+  }
+
+  body.printing-epic .epic-field-val-hi,
+  body.printing-all-epics .epic-field-val-hi {
+    font-size: 7.5pt !important;
+  }
+
+  body.printing-epic .epic-field-val-en,
+  body.printing-all-epics .epic-field-val-en {
+    font-size: 6.2pt !important;
+  }
+
+  body.printing-epic .epic-ghost-box,
+  body.printing-all-epics .epic-ghost-box {
+    width: 8mm !important;
+    height: 10mm !important;
+    right: 1.5mm !important;
+    bottom: 1.5mm !important;
+  }
+
+  body.printing-epic .epic-back-header,
+  body.printing-all-epics .epic-back-header {
+    padding: 1mm 2mm !important;
+    font-size: 6.5pt !important;
+  }
+
+  body.printing-epic .epic-back-body,
+  body.printing-all-epics .epic-back-body {
+    padding: 1.4mm 2mm !important;
+    gap: 2mm !important;
+  }
+
+  body.printing-epic .epic-qr-col,
+  body.printing-all-epics .epic-qr-col {
+    width: 22mm !important;
+    padding-right: 1.5mm !important;
+    gap: 0.8mm !important;
+  }
+
+  body.printing-epic .epic-qr-frame,
+  body.printing-all-epics .epic-qr-frame {
+    width: 19mm !important;
+    height: 19mm !important;
+    padding: 0.8mm !important;
+  }
+
+  body.printing-epic .epic-qr-meta,
+  body.printing-all-epics .epic-qr-meta {
+    font-size: 5.8pt !important;
+  }
+
+  body.printing-epic .epic-back-details,
+  body.printing-all-epics .epic-back-details {
+    font-size: 6.2pt !important;
+    line-height: 1.15 !important;
+  }
+
+  body.printing-epic .epic-address-text,
+  body.printing-all-epics .epic-address-text {
+    font-size: 5.5pt !important;
+    line-height: 1.12 !important;
+    -webkit-line-clamp: 4 !important;
+  }
+
+  body.printing-epic .epic-ero-sig,
+  body.printing-all-epics .epic-ero-sig {
+    font-size: 5.8pt !important;
+  }
+
+  body.printing-epic .epic-back-footer,
+  body.printing-all-epics .epic-back-footer {
+    padding: 0.7mm 2mm !important;
+    font-size: 5.5pt !important;
   }
 
   body.printing-all-epics > *:not(#allSlipsPrintArea) {

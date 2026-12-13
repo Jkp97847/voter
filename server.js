@@ -61,6 +61,48 @@ function writeVoters(voters) {
   }
 }
 
+function parseOptionalSno(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { valid: true, value: null };
+  }
+  const n = Number(String(raw).trim());
+  if (!Number.isInteger(n) || n < 1) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: n };
+}
+
+function sortVotersList(list, sortField = 'sno', sortOrder = 'asc') {
+  return list.sort((a, b) => {
+    if (sortField === 'sno') {
+      const hasA = a.sno !== undefined && a.sno !== null && String(a.sno).trim() !== '' && !isNaN(Number(a.sno));
+      const hasB = b.sno !== undefined && b.sno !== null && String(b.sno).trim() !== '' && !isNaN(Number(b.sno));
+      if (!hasA && !hasB) return String(a.id || '').localeCompare(String(b.id || ''));
+      if (!hasA) return 1; // null S.No. always placed after numbered S.No.
+      if (!hasB) return -1;
+      const numA = Number(a.sno);
+      const numB = Number(b.sno);
+      if (numA !== numB) return sortOrder === 'desc' ? numB - numA : numA - numB;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    }
+
+    let valA = a[sortField];
+    let valB = b[sortField];
+    if (valA === undefined || valA === null) valA = '';
+    if (valB === undefined || valB === null) valB = '';
+
+    if (sortField === 'age') {
+      const numA = parseFloat(valA) || 0;
+      const numB = parseFloat(valB) || 0;
+      return sortOrder === 'desc' ? numB - numA : numA - numB;
+    }
+
+    const strA = String(valA).toLowerCase();
+    const strB = String(valB).toLowerCase();
+    return sortOrder === 'desc' ? strB.localeCompare(strA, 'hi') : strA.localeCompare(strB, 'hi');
+  });
+}
+
 // Age calculation helper from DOB
 function calculateAgeFromDob(dobStr) {
   if (!dobStr) return null;
@@ -250,6 +292,11 @@ app.get('/api/stats', (req, res) => {
   const withAadhar = voters.filter(v => Boolean(v.aadharNo)).length;
   const dead = voters.filter(v => (v.voterStatus || '') === 'मृत').length;
   const alive = voters.length - dead;
+  const unallotted = voters.filter(v => {
+    const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
+    const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
+    return !hasSno || !hasEpic;
+  }).length;
 
   res.json({
     total: voters.length,
@@ -262,6 +309,7 @@ app.get('/api/stats', (req, res) => {
     withAadhar,
     alive,
     dead,
+    unallotted,
     sections
   });
 });
@@ -344,24 +392,7 @@ app.get('/api/voters/all', (req, res) => {
   }
 
   // Sorting
-  voters.sort((a, b) => {
-    let valA = a[sortField];
-    let valB = b[sortField];
-
-    if (valA === undefined || valA === null) valA = '';
-    if (valB === undefined || valB === null) valB = '';
-
-    // Numeric comparison for sno, age
-    if (sortField === 'sno' || sortField === 'age') {
-      const numA = parseFloat(valA) || 0;
-      const numB = parseFloat(valB) || 0;
-      return sortOrder === 'desc' ? numB - numA : numA - numB;
-    }
-
-    const strA = String(valA).toLowerCase();
-    const strB = String(valB).toLowerCase();
-    return sortOrder === 'desc' ? strB.localeCompare(strA, 'hi') : strA.localeCompare(strB, 'hi');
-  });
+  sortVotersList(voters, sortField, sortOrder);
 
   res.json({ total: voters.length, voters });
 });
@@ -446,23 +477,7 @@ app.get('/api/voters', (req, res) => {
   }
 
   // Sorting
-  voters.sort((a, b) => {
-    let valA = a[sortField];
-    let valB = b[sortField];
-
-    if (valA === undefined || valA === null) valA = '';
-    if (valB === undefined || valB === null) valB = '';
-
-    if (sortField === 'sno' || sortField === 'age') {
-      const numA = parseFloat(valA) || 0;
-      const numB = parseFloat(valB) || 0;
-      return sortOrder === 'desc' ? numB - numA : numA - numB;
-    }
-
-    const strA = String(valA).toLowerCase();
-    const strB = String(valB).toLowerCase();
-    return sortOrder === 'desc' ? strB.localeCompare(strA, 'hi') : strA.localeCompare(strB, 'hi');
-  });
+  sortVotersList(voters, sortField, sortOrder);
 
   const total = voters.length;
   if (limit === 'all') {
@@ -488,7 +503,11 @@ app.get('/api/voters', (req, res) => {
 app.get('/api/voters/:id', (req, res) => {
   const voters = readVoters();
   const id = req.params.id;
-  const voter = voters.find(v => String(v.id) === id || String(v.epic).toLowerCase() === id.toLowerCase() || String(v.sno) === id);
+  const voter = voters.find(v =>
+    String(v.id) === id ||
+    (v.epic && String(v.epic).toLowerCase() === id.toLowerCase()) ||
+    (v.sno !== null && v.sno !== undefined && String(v.sno) === id)
+  );
   if (!voter) {
     return res.status(404).json({ error: 'Voter not found' });
   }
@@ -498,17 +517,19 @@ app.get('/api/voters/:id', (req, res) => {
 // Add new voter
 app.post('/api/voters', (req, res) => {
   const voters = readVoters();
-  const maxSno = voters.reduce((max, v) => Math.max(max, parseInt(v.sno) || 0), 0);
   const newId = `voter_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
 
-  // S.No is the Mandatory Primary Key
-  const reqSno = req.body.sno !== undefined && req.body.sno !== null && req.body.sno !== '' ? parseInt(req.body.sno) : (maxSno + 1);
-  if (isNaN(reqSno) || reqSno <= 0) {
-    return res.status(400).json({ error: 'मतदाता क्रमांक (S.No.) अनिवार्य है (Primary Key)।' });
+  // S.No is Optional (null allowed) or Unique positive integer if provided
+  const parsedSno = parseOptionalSno(req.body.sno);
+  if (!parsedSno.valid) {
+    return res.status(400).json({ error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' });
   }
-  const existingSno = voters.find(v => parseInt(v.sno) === reqSno);
-  if (existingSno) {
-    return res.status(400).json({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।` });
+  const reqSno = parsedSno.value;
+  if (reqSno !== null) {
+    const existingSno = voters.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno);
+    if (existingSno) {
+      return res.status(400).json({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।` });
+    }
   }
 
   // EPIC is Optional: Can be null/empty, or Unique if provided
@@ -562,6 +583,7 @@ app.post('/api/voters', (req, res) => {
   };
 
   voters.push(newVoter);
+  sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);
   res.status(201).json({ success: true, voter: newVoter });
 });
@@ -570,7 +592,11 @@ app.post('/api/voters', (req, res) => {
 app.put('/api/voters/:id', (req, res) => {
   const voters = readVoters();
   const id = req.params.id;
-  const index = voters.findIndex(v => String(v.id) === id || String(v.sno) === id || (v.epic && String(v.epic).toLowerCase() === id.toLowerCase()));
+  const index = voters.findIndex(v =>
+    String(v.id) === id ||
+    (v.sno !== null && v.sno !== undefined && String(v.sno) === id) ||
+    (v.epic && String(v.epic).toLowerCase() === id.toLowerCase())
+  );
 
   if (index === -1) {
     return res.status(404).json({ error: 'Voter not found' });
@@ -578,18 +604,24 @@ app.put('/api/voters/:id', (req, res) => {
 
   const existing = voters[index];
 
-  // S.No check if changing
-  let updatedSno = existing.sno;
-  if (req.body.sno !== undefined && req.body.sno !== null && req.body.sno !== '') {
-    const newSno = parseInt(req.body.sno);
-    if (isNaN(newSno) || newSno <= 0) {
+  // S.No check if provided (null/empty allowed, unique if non-null)
+  let updatedSno = existing.sno !== undefined ? existing.sno : null;
+  if (req.body.sno !== undefined) {
+    const parsedSno = parseOptionalSno(req.body.sno);
+    if (!parsedSno.valid) {
       return res.status(400).json({ error: 'अमान्य मतदाता क्रमांक (S.No.)।' });
     }
-    const dupSno = voters.find(v => parseInt(v.sno) === newSno && String(v.id) !== String(existing.id) && String(v.sno) !== String(existing.sno));
-    if (dupSno) {
-      return res.status(400).json({ error: `मतदाता क्रमांक ${newSno} पहले से मौजूद है (${dupSno.nameHindi || ''})।` });
+    if (parsedSno.value !== null) {
+      const dupSno = voters.find(v =>
+        v.sno !== null && v.sno !== undefined &&
+        parseInt(v.sno, 10) === parsedSno.value &&
+        String(v.id) !== String(existing.id)
+      );
+      if (dupSno) {
+        return res.status(400).json({ error: `मतदाता क्रमांक ${parsedSno.value} पहले से मौजूद है (${dupSno.nameHindi || ''})।` });
+      }
     }
-    updatedSno = newSno;
+    updatedSno = parsedSno.value;
   }
 
   // EPIC check if provided (null/empty allowed, unique if non-empty)
@@ -597,9 +629,12 @@ app.put('/api/voters/:id', (req, res) => {
   if (req.body.epic !== undefined) {
     const cleanEpic = req.body.epic ? String(req.body.epic).replace(/\s+/g, '').toUpperCase() : null;
     if (cleanEpic) {
-      const dupEpic = voters.find(v => v.epic && v.epic.trim().toUpperCase() === cleanEpic && String(v.id) !== String(existing.id) && String(v.sno) !== String(existing.sno));
+      const dupEpic = voters.find(v =>
+        v.epic && v.epic.trim().toUpperCase() === cleanEpic &&
+        String(v.id) !== String(existing.id)
+      );
       if (dupEpic) {
-        return res.status(400).json({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno} (${dupEpic.nameHindi || ''}) पर दर्ज है।` });
+        return res.status(400).json({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।` });
       }
     }
     updatedEpic = cleanEpic;
@@ -638,6 +673,7 @@ app.put('/api/voters/:id', (req, res) => {
   };
 
   voters[index] = updated;
+  sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);
   res.json({ success: true, voter: updated });
 });
@@ -647,7 +683,11 @@ app.delete('/api/voters/:id', (req, res) => {
   let voters = readVoters();
   const id = req.params.id;
   const beforeLen = voters.length;
-  voters = voters.filter(v => String(v.id) !== id && String(v.sno) !== id && String(v.epic).toLowerCase() !== id.toLowerCase());
+  voters = voters.filter(v =>
+    String(v.id) !== id &&
+    !(v.sno !== null && v.sno !== undefined && String(v.sno) === id) &&
+    !(v.epic && String(v.epic).toLowerCase() === id.toLowerCase())
+  );
 
   if (voters.length === beforeLen) {
     return res.status(404).json({ error: 'Voter not found' });
