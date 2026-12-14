@@ -224,7 +224,7 @@
     const method = ((init && init.method) || 'GET').toUpperCase();
     const u = new URL(path, location.origin);
     const p = u.pathname;
-    const voters = await ensureStaticVotersLoaded();
+    let voters = await ensureStaticVotersLoaded();
 
     if (p === '/api/stats' && method === 'GET') {
       return jsonResponse(computeStats(voters));
