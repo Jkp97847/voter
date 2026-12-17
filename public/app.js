@@ -3221,9 +3221,9 @@ function printPwDList() {
           <tr style="background:#f1f5f9; font-size:8pt;">
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">S.No.</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">EPIC ID</th>
-            <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Voter Name (HI / EN)</th>
+            <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Name</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Father / Husband</th>
-            <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">House No</th>
+            <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">H_No</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">DOB</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">Gender</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">Mobile</th>
@@ -3372,9 +3372,9 @@ function printAgeList() {
           <tr style="background:#f1f5f9; font-size:8pt;">
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">S.No.</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">EPIC ID</th>
-            <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Voter Name (HI / EN)</th>
+            <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Name</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:left; width:auto; white-space:nowrap;">Father / Husband</th>
-            <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">House No</th>
+            <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">H_No</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">DOB</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">Gender</th>
             <th style="border:1px solid #000; padding:2px 3px; text-align:center; width:1%; white-space:nowrap;">Mobile</th>
@@ -3665,9 +3665,9 @@ function printUnallottedList() {
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">#</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">S.No.</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">EPIC ID</th>
-            <th style="border:1px solid #000; padding:2px 4px; text-align:left;">Voter Name (HI / EN)</th>
+            <th style="border:1px solid #000; padding:2px 4px; text-align:left;">Name</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:left;">Father / Husband</th>
-            <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">House No</th>
+            <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">H_No</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">DOB / Gender</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">Mobile</th>
           </tr>
@@ -4255,14 +4255,13 @@ async function renderHouseWiseList() {
           <thead>
             <tr>
               <th class="col-auto-fit col-sno">क्र.सं.</th>
-              <th class="col-auto-expand col-name">मतदाता का नाम (Voter Name)</th>
+              <th class="col-auto-expand col-name">Name</th>
               <th class="col-auto-expand col-rel">संबंधी का नाम (Father / Husband)</th>
               <th class="col-auto-fit col-age"><span class="screen-only-inline">आयु/लिंग</span><span class="print-only-inline">DOB / Gender</span></th>
               <th class="col-auto-fit col-epic">EPIC पहचान पत्र</th>
               <th class="col-auto-fit col-mobile">मोबाइल नं. 1</th>
               <th class="col-auto-fit col-mobile">मोबाइल नं. 2</th>
               <th class="col-auto-fit col-aadhar">आधार नंबर</th>
-              <th class="col-auto-fit col-sign no-print">Actions (Update / Delete)</th>
             </tr>
           </thead>
           <tbody>
@@ -4291,12 +4290,6 @@ async function renderHouseWiseList() {
           <td class="col-mobile">${m1}</td>
           <td class="col-mobile">${m2}</td>
           <td class="col-aadhar">${aadhar}</td>
-          <td class="col-sign no-print">
-            <div class="action-btns">
-              <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${escapeHtml(v.id)}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i> Update</button>
-              <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${escapeHtml(v.id)}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" title="हटाएं"><i class="fa-solid fa-trash-can"></i> Delete</button>
-            </div>
-          </td>
         </tr>
       `;
     });
@@ -4333,12 +4326,10 @@ function printHouseWiseList() {
 }
 
 // ============================================================
-// TAB: HOUSE-WISE 20-25 PER A4 PAGE PRINT (मकान अनुसार सघन A4 प्रिंट)
+// TAB: HOUSE-WISE FULL A4 PRINTABLE AREA PRINT (मकान अनुसार सघन A4 प्रिंट)
 // ============================================================
-let currentHpPage = 1;
-let hpPerPage = 25;
+let hpAllVoters = [];
 let hpFilteredVoters = [];
-let hpTotalPages = 1;
 
 function sortVotersByHouseNo(voters) {
   return [...voters].sort((a, b) => {
@@ -4358,69 +4349,23 @@ function sortVotersByHouseNo(voters) {
 
 async function initHousePrintPage() {
   const voters = await loadAllVotersForList();
-  hpFilteredVoters = sortVotersByHouseNo(voters);
-  currentHpPage = 1;
-  updateHpPageSelectOptions();
+  hpAllVoters = sortVotersByHouseNo(voters);
+  hpFilteredVoters = [...hpAllVoters];
+  updateHpCounter();
   renderHousePrintPreview();
 }
 
-function updateHpPageSelectOptions() {
-  const select = document.getElementById('hp-page-select');
-  if (!select) return;
-
-  hpTotalPages = Math.ceil(hpFilteredVoters.length / hpPerPage) || 1;
-  let opts = `<option value="all">सभी ${hpTotalPages} पृष्ठ (All ${hpTotalPages} Pages - पूरा सेट)</option>`;
-
-  for (let p = 1; p <= hpTotalPages; p++) {
-    const startIdx = (p - 1) * hpPerPage;
-    const endIdx = Math.min(p * hpPerPage, hpFilteredVoters.length);
-    const slice = hpFilteredVoters.slice(startIdx, endIdx);
-    const startH = slice.length > 0 ? (slice[0].houseNo || '-') : '-';
-    const endH = slice.length > 0 ? (slice[slice.length - 1].houseNo || '-') : '-';
-    opts += `<option value="${p}" ${p === currentHpPage ? 'selected' : ''}>पृष्ठ ${p} (मकान ${startH} से ${endH} &bull; ${slice.length} मतदाता)</option>`;
-  }
-
-  select.innerHTML = opts;
+function updateHpCounter() {
   const counter = document.getElementById('hp-page-counter');
   if (counter) {
-    counter.textContent = `पृष्ठ ${currentHpPage} / ${hpTotalPages}`;
+    counter.textContent = `कुल मतदाता: ${hpFilteredVoters.length} (A4 Auto-Flow)`;
   }
-}
-
-function hpGoToPage(val) {
-  if (val === 'all') {
-    currentHpPage = 1;
-    renderHousePrintPreview(true);
-  } else {
-    currentHpPage = parseInt(val, 10) || 1;
-    renderHousePrintPreview(false);
-  }
-  const counter = document.getElementById('hp-page-counter');
-  if (counter) {
-    counter.textContent = val === 'all' ? `सभी ${hpTotalPages} पृष्ठ` : `पृष्ठ ${currentHpPage} / ${hpTotalPages}`;
-  }
-}
-
-function hpNavPage(delta) {
-  const select = document.getElementById('hp-page-select');
-  let next = currentHpPage + delta;
-  if (next < 1) next = 1;
-  if (next > hpTotalPages) next = hpTotalPages;
-  currentHpPage = next;
-  if (select) select.value = String(currentHpPage);
-  hpGoToPage(String(currentHpPage));
-}
-
-function hpChangePerPage(val) {
-  hpPerPage = parseInt(val, 10) || 25;
-  currentHpPage = 1;
-  updateHpPageSelectOptions();
-  renderHousePrintPreview();
 }
 
 async function hpFilterSection(sec) {
   const voters = await loadAllVotersForList();
-  let list = sortVotersByHouseNo(voters);
+  hpAllVoters = sortVotersByHouseNo(voters);
+  let list = [...hpAllVoters];
   if (sec !== 'all') {
     list = list.filter(v => String(v.anubhag) === String(sec));
   }
@@ -4429,13 +4374,15 @@ async function hpFilterSection(sec) {
     list = list.filter(v => 
       String(v.houseNo || '').toLowerCase().includes(q) ||
       String(v.nameHindi || '').toLowerCase().includes(q) ||
+      String(v.nameEnglish || '').toLowerCase().includes(q) ||
       String(v.sno || '').includes(q) ||
-      String(v.epic || '').toLowerCase().includes(q)
+      String(v.epic || '').toLowerCase().includes(q) ||
+      String(v.mobile1 || '').includes(q) ||
+      String(v.mobile2 || '').includes(q)
     );
   }
   hpFilteredVoters = list;
-  currentHpPage = 1;
-  updateHpPageSelectOptions();
+  updateHpCounter();
   renderHousePrintPreview();
 }
 
@@ -4444,52 +4391,97 @@ function hpSearchLive(q) {
   hpFilterSection(sec);
 }
 
-function generateContinuousA4FlowHTML(votersList, modeTitle, prefix) {
+function generateContinuousA4FlowHTML(votersList, modeTitle, prefix, options = {}) {
+  const isHp = (prefix === 'hp');
+  const forPrint = Boolean(options.forPrint);
+  const includeActions = Boolean(options.includeActions && !forPrint);
+
+  const colgroupHtml = isHp ? (includeActions ? `
+        <colgroup>
+          <col style="width: 3.6%;">
+          <col style="width: 4.2%;">
+          <col style="width: 3.2%;">
+          <col style="width: 22.8%;">
+          <col style="width: 16.5%;">
+          <col style="width: 10.5%;">
+          <col style="width: 9.4%;">
+          <col style="width: 7.8%;">
+          <col style="width: 7.8%;">
+          <col style="width: 8.7%;">
+          <col style="width: 5.5%;">
+        </colgroup>` : `
+        <colgroup>
+          <col style="width: 3.8%;">
+          <col style="width: 4.4%;">
+          <col style="width: 3.4%;">
+          <col style="width: 24.4%;">
+          <col style="width: 17.5%;">
+          <col style="width: 11.2%;">
+          <col style="width: 9.8%;">
+          <col style="width: 8.2%;">
+          <col style="width: 8.2%;">
+          <col style="width: 9.1%;">
+        </colgroup>`) : '';
+
   const rowsHtml = votersList.map((v) => {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
     const relation = getPrintRelationEnglish(v);
-    const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
-    const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
+    const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${escapeHtml(v.mobile1)}</span>` : `<span style="color:#94a3b8;">-</span>`;
+    const m2 = v.mobile2 ? `<span style="color:#475569; font-weight:700;">${escapeHtml(v.mobile2)}</span>` : `<span style="color:#94a3b8;">-</span>`;
+    const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${escapeHtml(v.aadharNo)}</span>` : `<span style="color:#94a3b8;">-</span>`;
     const photoSrc = getVoterPhotoUrl(v);
+    const imgSize = isHp ? 'width:17px; height:20px;' : 'width:20px; height:24px;';
+    const docRowCls = includeActions ? getRowDocColorClass(v) : '';
+    const safeId = escapeHtml(v.id);
+
     return `
-      <tr class="${isDead ? `${prefix}-voter-dead` : ''}">
+      <tr class="${isDead ? `${prefix}-voter-dead` : ''} ${docRowCls}">
         <td style="text-align:center;"><span class="${prefix}-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
-        <td style="text-align:center;"><span class="${prefix}-badge-house">${v.houseNo || '-'}</span></td>
+        <td style="text-align:center;"><span class="${prefix}-badge-house">${escapeHtml(v.houseNo || '-')}</span></td>
         <td style="text-align:center; padding:1px;">
-          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
+          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="${imgSize} object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
         </td>
-        <td style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          <span class="${prefix}-name-hi">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${v.nameEnglish})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">❌DEAD</span>` : ''}
+        <td title="${escapeHtml((v.nameHindi || '') + (v.nameEnglish ? ' (' + v.nameEnglish + ')' : ''))}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          <span class="${prefix}-name-hi">${escapeHtml(v.nameHindi || '-')}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${escapeHtml(v.nameEnglish)})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">❌DEAD</span>` : ''}
         </td>
-        <td style="color:#1e293b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(relation)}</td>
-        <td style="text-align:center; font-weight:700; white-space:nowrap;">${v.dob || '-'} / ${getPrintGenderShortEn(v)}</td>
-        <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
+        <td title="${escapeHtml(relation)}" style="color:#1e293b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(relation)}</td>
+        <td style="text-align:center; font-weight:700; white-space:nowrap;">${escapeHtml(v.dob || '-')} / ${getPrintGenderShortEn(v)}</td>
+        <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${escapeHtml(v.epic || '-')}</td>
         <td style="text-align:center; white-space:nowrap;">${m1}</td>
+        ${isHp ? `<td style="text-align:center; white-space:nowrap;">${m2}</td>` : ''}
         <td style="text-align:center; white-space:nowrap;">${aadh}</td>
+        ${includeActions ? `
+        <td class="no-print" style="text-align:center; white-space:nowrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${safeId}')" style="padding:1px 4px; font-size:9.5px;" title="Update"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${safeId}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" style="padding:1px 4px; font-size:9.5px;" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+        </td>` : ''}
       </tr>
     `;
   }).join('');
 
   return `
     <div class="${prefix}-flow-wrap">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #1e3a8a; padding-bottom:4px; margin-bottom:4px;">
-        <div style="font-size:12.5px; font-weight:900; color:#1e3a8a;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #1e3a8a; padding-bottom:3px; margin-bottom:4px;">
+        <div style="font-size:11.5px; font-weight:900; color:#1e3a8a;">
           भारत निर्वाचन आयोग &bull; निर्वाचक नामावली 2027 S20 राजस्थान &bull; भाग संख्या 30-राजलदेसर &bull; <span>${modeTitle}</span>
         </div>
-        <div style="font-size:11px; font-weight:800; color:#0f172a;">कुल मतदाता: ${votersList.length}</div>
+        <div style="font-size:10.5px; font-weight:800; color:#0f172a;">कुल मतदाता: ${votersList.length}</div>
       </div>
       <table class="${prefix}-table">
+        ${colgroupHtml}
         <thead>
           <tr>
-            <th class="col-auto-fit">S.No.</th>
-            <th class="col-auto-fit">House No</th>
-            <th class="col-auto-fit">Photo</th>
-            <th class="col-auto-expand" style="text-align:left;">Voter Name (HI / EN)</th>
-            <th class="col-auto-expand" style="text-align:left;">Father / Husband</th>
-            <th class="col-auto-fit">DOB / Gender</th>
-            <th class="col-auto-fit">EPIC ID</th>
-            <th class="col-auto-fit">Mob No</th>
-            <th class="col-auto-fit">Aadhar No</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">S.No.</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">H_No</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">Photo</th>
+            <th class="${isHp ? '' : 'col-auto-expand'}" style="text-align:left;">Name</th>
+            <th class="${isHp ? '' : 'col-auto-expand'}" style="text-align:left;">Father / Husband</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">DOB / Gender</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">EPIC ID</th>
+            <th class="${isHp ? '' : 'col-auto-fit'}">${isHp ? 'Mob 1' : 'Mob No'}</th>
+            ${isHp ? '<th>Mob 2</th>' : ''}
+            <th class="${isHp ? '' : 'col-auto-fit'}">Aadhar No</th>
+            ${includeActions ? '<th class="no-print">Act</th>' : ''}
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -4498,96 +4490,7 @@ function generateContinuousA4FlowHTML(votersList, modeTitle, prefix) {
   `;
 }
 
-function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
-  const firstHouse = pageVoters.length > 0 ? (pageVoters[0].houseNo || '-') : '-';
-  const lastHouse = pageVoters.length > 0 ? (pageVoters[pageVoters.length - 1].houseNo || '-') : '-';
-
-  let rowsHtml = '';
-  pageVoters.forEach((v) => {
-    const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
-    const relation = getPrintRelationEnglish(v);
-    const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
-    const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
-    const photoSrc = getVoterPhotoUrl(v);
-    const safeId = escapeHtml(v.id);
-
-    rowsHtml += `
-      <tr class="${isDead ? 'hp-voter-dead' : ''}">
-        <td style="text-align:center;"><span class="hp-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
-        <td style="text-align:center;"><span class="hp-badge-house">${v.houseNo || '-'}</span></td>
-        <td style="text-align:center; padding:1px;">
-          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
-        </td>
-        <td style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          <span class="hp-name-hi">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span class="hp-name-en">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="hp-dead-badge">❌DEAD</span>' : ''}
-        </td>
-        <td style="color:#1e293b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(relation)}</td>
-        <td style="text-align:center; font-weight:700; white-space:nowrap;">${v.dob || '-'} / ${getPrintGenderShortEn(v)}</td>
-        <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
-        <td style="text-align:center; white-space:nowrap;">${m1}</td>
-        <td style="text-align:center; white-space:nowrap;">${aadh}</td>
-        <td class="no-print" style="text-align:center; white-space:nowrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${safeId}')" style="padding:1px 5px; font-size:10px;" title="Update"><i class="fa-solid fa-pen"></i></button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${safeId}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" style="padding:1px 5px; font-size:10px;" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
-        </td>
-      </tr>
-    `;
-  });
-
-  return `
-    <div class="hp-a4-page">
-      <div class="hp-header">
-        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2.5px solid #1e3a8a; padding-bottom:5px; margin-bottom:5px;">
-          <div>
-            <div style="font-size:13.5px; font-weight:900; color:#1e3a8a; letter-spacing:0.3px;">
-              भारत निर्वाचन आयोग &bull; निर्वाचक नामावली 2027 S20 राजस्थान &bull; भाग संख्या 30-राजलदेसर
-            </div>
-            <div style="font-size:11px; font-weight:700; color:#334155; margin-top:2px;">
-              विधान सभा: 23-रतनगढ़ | संसदीय: 3-चूरू | <b>मकान अनुसार सघन नामावली (20-25 प्रति पृष्ठ)</b>
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <span style="background:#1e3a8a; color:white; font-size:12px; font-weight:900; padding:3px 10px; border-radius:4px; display:inline-block;">
-              पृष्ठ ${pageNo} / ${totalPages}
-            </span>
-            <div style="font-size:11px; color:#065f46; font-weight:800; margin-top:3px;">
-              मकान: <b>${firstHouse}</b> से <b>${lastHouse}</b>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style="flex:1;">
-        <table class="hp-table">
-          <thead>
-            <tr>
-              <th class="col-auto-fit">S.No.</th>
-              <th class="col-auto-fit">House No</th>
-              <th class="col-auto-fit">Photo</th>
-              <th class="col-auto-expand" style="text-align:left;">Voter Name (HI / EN)</th>
-              <th class="col-auto-expand" style="text-align:left;">Father / Husband</th>
-              <th class="col-auto-fit">DOB / Gender</th>
-              <th class="col-auto-fit">EPIC ID</th>
-              <th class="col-auto-fit">Mob No</th>
-              <th class="col-auto-fit">Aadhar No</th>
-              <th class="col-auto-fit no-print">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="hp-footer" style="display:flex; justify-content:space-between; align-items:center; border-top:1.5px solid #cbd5e1; padding-top:4px; margin-top:4px; font-size:10px; color:#475569;">
-        <div><b>भाग संख्या 30-राजलदेसर</b> &bull; पृष्ठ ${pageNo} / ${totalPages} &bull; इस पृष्ठ पर कुल: <b>${pageVoters.length}</b> मतदाता</div>
-        <div>प्रकाशन: 12-11-2026 &bull; हस्ताक्षर BLO / निर्वाचक रजिस्ट्रीकरण अधिकारी: .................................</div>
-      </div>
-    </div>
-  `;
-}
-
-function renderHousePrintPreview(renderAll = false) {
+function renderHousePrintPreview() {
   const container = document.getElementById('housePrintScreenContainer');
   if (!container) return;
 
@@ -4602,73 +4505,47 @@ function renderHousePrintPreview(renderAll = false) {
     return;
   }
 
-  hpTotalPages = Math.ceil(hpFilteredVoters.length / hpPerPage) || 1;
+  container.innerHTML = generateContinuousA4FlowHTML(
+    hpFilteredVoters,
+    'मकान अनुसार मतदाता सूची (A4 Full Printable Area)',
+    'hp',
+    { forPrint: true, includeActions: false }
+  );
+}
 
-  if (renderAll) {
-    let pagesHtml = '';
-    for (let p = 1; p <= hpTotalPages; p++) {
-      const s = (p - 1) * hpPerPage;
-      const slice = hpFilteredVoters.slice(s, s + hpPerPage);
-      pagesHtml += generateHpSingleA4PageHTML(slice, p, hpTotalPages);
-    }
-    container.innerHTML = pagesHtml;
-  } else {
-    const s = (currentHpPage - 1) * hpPerPage;
-    const slice = hpFilteredVoters.slice(s, s + hpPerPage);
-    container.innerHTML = generateHpSingleA4PageHTML(slice, currentHpPage, hpTotalPages);
-  }
+function executeHousePrintA4(listToPrint, titleText) {
+  const printArea = document.getElementById('housePrintArea');
+  if (!printArea || !listToPrint || listToPrint.length === 0) return;
+
+  const styleEl = setA4PrintOrientation('portrait', '4mm 4mm');
+  // Continuous A4 flow: fills the entire printable A4 sheet before breaking to the next page
+  printArea.innerHTML = generateContinuousA4FlowHTML(
+    listToPrint,
+    titleText,
+    'hp',
+    { forPrint: true, includeActions: false }
+  );
+
+  document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
+  document.body.classList.add('printing-houseprint');
+
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove('printing-houseprint');
+      printArea.innerHTML = '';
+      if (styleEl) styleEl.innerHTML = '';
+    }, 1000);
+  }, 400);
 }
 
 function printHousePrintAll() {
-  const printArea = document.getElementById('housePrintArea');
-  if (!printArea || hpFilteredVoters.length === 0) return;
-
-  const styleEl = setA4PrintOrientation('portrait', '5mm 6mm');
-  // Continuous A4 flow: fills the entire printable A4 sheet before breaking to the next page
-  printArea.innerHTML = generateContinuousA4FlowHTML(hpFilteredVoters, 'मकान अनुसार मतदाता सूची (A4 Auto-Fill)', 'hp');
-
-  document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
-  document.body.classList.add('printing-houseprint');
-
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-houseprint');
-      printArea.innerHTML = '';
-      if (styleEl) styleEl.innerHTML = '';
-    }, 1000);
-  }, 400);
+  const list = (hpAllVoters && hpAllVoters.length > 0) ? hpAllVoters : hpFilteredVoters;
+  executeHousePrintA4(list, 'मकान अनुसार पूर्ण मतदाता सूची (A4 Auto-Fill)');
 }
 
 function printHousePrintCurrent() {
-  const printArea = document.getElementById('housePrintArea');
-  if (!printArea) return;
-
-  let styleEl = document.getElementById('printPageOrientationStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'printPageOrientationStyle';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 5mm 6mm !important; } }';
-
-  const totalPages = Math.ceil(hpFilteredVoters.length / hpPerPage) || 1;
-  const s = (currentHpPage - 1) * hpPerPage;
-  const slice = hpFilteredVoters.slice(s, s + hpPerPage);
-
-  printArea.innerHTML = generateHpSingleA4PageHTML(slice, currentHpPage, totalPages);
-
-  document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
-  document.body.classList.add('printing-houseprint');
-
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-houseprint');
-      printArea.innerHTML = '';
-      if (styleEl) styleEl.innerHTML = '';
-    }, 1000);
-  }, 400);
+  executeHousePrintA4(hpFilteredVoters, 'मकान अनुसार फ़िल्टर मतदाता सूची (A4 Auto-Fill)');
 }
 
 // ============================================================
@@ -4813,10 +4690,6 @@ function generateSpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
         <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
         <td style="text-align:center; white-space:nowrap;">${m1}</td>
         <td style="text-align:center; white-space:nowrap;">${aadh}</td>
-        <td class="no-print" style="text-align:center; white-space:nowrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${escapeHtml(v.id)}')" style="padding:1px 5px; font-size:10px;" title="Update"><i class="fa-solid fa-pen"></i></button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${escapeHtml(v.id)}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" style="padding:1px 5px; font-size:10px;" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
-        </td>
       </tr>
     `;
   });
@@ -4849,15 +4722,14 @@ function generateSpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
           <thead>
             <tr>
               <th class="col-auto-fit">S.No.</th>
-              <th class="col-auto-fit">House No</th>
+              <th class="col-auto-fit">H_No</th>
               <th class="col-auto-fit">Photo</th>
-              <th class="col-auto-expand" style="text-align:left;">Voter Name (HI / EN)</th>
+              <th class="col-auto-expand" style="text-align:left;">Name</th>
               <th class="col-auto-expand" style="text-align:left;">Father / Husband</th>
               <th class="col-auto-fit">DOB / Gender</th>
               <th class="col-auto-fit">EPIC ID</th>
               <th class="col-auto-fit">Mob No</th>
               <th class="col-auto-fit">Aadhar No</th>
-              <th class="col-auto-fit no-print">Actions</th>
             </tr>
           </thead>
           <tbody>

@@ -2103,11 +2103,23 @@ input[type="tel"],
 }
 
 /* A4 Sheet Container for Screen Preview */
+.hp-flow-wrap {
+  width: 100%;
+  max-width: 210mm;
+  padding: 4mm 4mm;
+  margin: 0 auto 20px auto;
+  background: white;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+  border-radius: 6px;
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+
 .hp-a4-page {
   width: 210mm;
   min-height: 297mm;
   max-height: 297mm;
-  padding: 6mm 8mm 5mm 8mm;
+  padding: 5mm 5mm;
   margin: 0 auto 20px auto;
   background: white;
   box-shadow: 0 4px 14px rgba(0,0,0,0.12);
@@ -2123,32 +2135,35 @@ input[type="tel"],
 .hp-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 8.5pt;
+  font-size: 7.5pt;
   line-height: 1.15;
-  table-layout: auto !important;
+  table-layout: fixed !important;
 }
 
 .hp-table th {
   background: #1e3a8a !important;
   color: #ffffff !important;
   border: 1px solid #0f172a;
-  padding: 3px 3px;
-  font-size: 8pt;
+  padding: 2.5px 2px;
+  font-size: 7pt;
   font-weight: 800;
   text-align: center;
-  letter-spacing: 0.1px;
+  letter-spacing: 0.05px;
   white-space: nowrap;
+  overflow: hidden;
 }
 
 .hp-table td {
   border: 1px solid #94a3b8;
-  padding: 1.5px 3px;
+  padding: 1.5px 2px;
   vertical-align: middle;
   white-space: nowrap;
-  height: 24px;
-  max-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  height: 22px;
+  max-height: 22px;
   box-sizing: border-box;
-  font-size: 8pt;
+  font-size: 7pt;
   line-height: 1.15;
 }
 
@@ -2157,13 +2172,14 @@ input[type="tel"],
 }
 
 .hp-badge-house {
-  display: block;
+  display: inline-block;
+  min-width: 90%;
   background: #ecfdf5;
   color: #065f46;
-  border: 1.5px solid #059669;
+  border: 1px solid #059669;
   font-weight: 800;
-  font-size: 7.5pt;
-  padding: 1px 2px;
+  font-size: 6.8pt;
+  padding: 0.5px 2px;
   border-radius: 3px;
   text-align: center;
   box-sizing: border-box;
@@ -2173,7 +2189,7 @@ input[type="tel"],
 .hp-badge-sno {
   font-weight: 900;
   color: #1e3a8a;
-  font-size: 8.5pt;
+  font-size: 7.4pt;
   text-align: center;
   display: block;
   white-space: nowrap;
@@ -2182,11 +2198,11 @@ input[type="tel"],
 .hp-name-hi {
   font-weight: 800;
   color: #0f172a;
-  font-size: 8.5pt;
+  font-size: 7.2pt;
 }
 
 .hp-name-en {
-  font-size: 7.5pt;
+  font-size: 6.3pt;
   color: #475569;
   font-weight: 600;
 }
@@ -2398,8 +2414,9 @@ input[type="tel"],
   }
 
   body.printing-houseprint .hp-table {
-    table-layout: auto !important;
+    table-layout: fixed !important;
     width: 100% !important;
+    border-collapse: collapse !important;
   }
 
   body.printing-houseprint .hp-table th {
@@ -2407,37 +2424,40 @@ input[type="tel"],
     color: #ffffff !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    font-size: 7.5pt !important;
-    padding: 2px 3px !important;
+    font-size: 6.3pt !important;
+    padding: 2px 1.5px !important;
     white-space: nowrap !important;
+    overflow: hidden !important;
   }
 
   body.printing-houseprint .hp-table td {
-    padding: 1px 3px !important;
-    font-size: 7.5pt !important;
+    padding: 1px 1.5px !important;
+    font-size: 6.1pt !important;
     white-space: nowrap !important;
-    height: 23px !important;
-    max-height: 23px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    height: 19px !important;
+    max-height: 19px !important;
     line-height: 1.1 !important;
   }
 
   body.printing-houseprint .hp-name-hi {
-    font-size: 8pt !important;
+    font-size: 6.4pt !important;
   }
 
   body.printing-houseprint .hp-name-en {
-    font-size: 6.8pt !important;
+    font-size: 5.6pt !important;
   }
 
   body.printing-houseprint .hp-badge-sno {
-    font-size: 8pt !important;
+    font-size: 6.4pt !important;
   }
 
   body.printing-houseprint .hp-badge-house {
     background: #ecfdf5 !important;
     color: #065f46 !important;
     border-color: #059669 !important;
-    font-size: 7pt !important;
+    font-size: 6pt !important;
     padding: 0.5px 1px !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
