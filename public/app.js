@@ -110,14 +110,10 @@ function clearVoterDocField(hiddenId, typeKey) {
   const boxMap = {
     'form-photo': 'photo-preview-box',
     'form-doc1': 'doc1-preview-box',
-    'form-doc2': 'doc2-preview-box',
-    'quick-photo': 'quick-photo-preview-box',
-    'quick-doc1': 'quick-doc1-preview-box',
-    'quick-doc2': 'quick-doc2-preview-box'
+    'form-doc2': 'doc2-preview-box'
   };
   const box = document.getElementById(boxMap[hiddenId]);
   if (box) box.innerHTML = renderOldDocPreviewHTML('', typeKey === 'photo' ? 'Photo' : (typeKey === 'document1' ? 'Document 1' : 'Document 2'), '', '', typeKey, hiddenId);
-  if (hiddenId.startsWith('quick-')) triggerQuickAutoSave();
 }
 
 function getDocStatusBadgesHTML(v) {
@@ -230,7 +226,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initTransliterationBindings();
   initDobAgeAutoCalculation();
   initUppercaseAndDigitsBindings();
-  setupQuickAutoSave();
   initLiveDuplicateChecks();
 
   // Multi-device focus sync: Invalidate list cache and refresh stats whenever window/tab is focused
@@ -240,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Enforce zero whitespace on EPIC input field
-  ['form-epic', 'quick-epic', 'verif-epic'].forEach(id => {
+  ['form-epic', 'verif-epic'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', () => {
@@ -351,8 +346,6 @@ function enforceUppercaseInput(el) {
 function initUppercaseAndDigitsBindings() {
   // 1. Mobile inputs (strictly digits only, max 10 digits)
   const mobileConfigs = [
-    { id: 'quick-mobile1', badgeId: 'quick-mobile1-badge' },
-    { id: 'quick-mobile2', badgeId: 'quick-mobile2-badge' },
     { id: 'verif-mobile1', badgeId: 'verif-mobile1-badge' },
     { id: 'verif-mobile2', badgeId: 'verif-mobile2-badge' },
     { id: 'form-mobile1', badgeId: 'form-mobile1-badge' },
@@ -366,7 +359,6 @@ function initUppercaseAndDigitsBindings() {
 
   // 2. Aadhaar inputs (strictly digits only, max 12 digits)
   const aadharConfigs = [
-    { id: 'quick-aadharNo', badgeId: 'quick-aadharNo-badge' },
     { id: 'verif-aadharNo', badgeId: 'verif-aadharNo-badge' },
     { id: 'form-aadharNo', badgeId: 'form-aadharNo-badge' }
   ];
@@ -378,10 +370,8 @@ function initUppercaseAndDigitsBindings() {
 
   // 3. English text inputs (strictly UPPERCASE letters)
   const englishInputIds = [
-    'quick-nameEnglish', 'quick-fatherEnglish', 'quick-motherEnglish', 'quick-husbandEnglish', 'quick-epic',
     'verif-nameEnglish', 'verif-epic',
-    'form-nameEnglish', 'form-fatherEnglish', 'form-motherEnglish', 'form-husbandEnglish', 'form-epic',
-    'quickSearchInput'
+    'form-nameEnglish', 'form-fatherEnglish', 'form-motherEnglish', 'form-husbandEnglish', 'form-epic'
   ];
   englishInputIds.forEach(id => {
     const el = document.getElementById(id);
@@ -498,7 +488,6 @@ function formatDobValue(rawStr, completeYearOnly = false) {
 
 function initDobAgeAutoCalculation() {
   const groups = [
-    { dobId: 'quick-dob', ageId: 'quick-age', pickerId: null, ageBadgeId: 'quick-age-badge', dobBadgeId: 'quick-dob-badge' },
     { dobId: 'verif-dob', ageId: 'verif-age', pickerId: 'verif-dob-picker', ageBadgeId: 'verif-age-badge', dobBadgeId: 'verif-dob-badge' },
     { dobId: 'form-dob', ageId: 'form-age', pickerId: 'form-dob-picker', ageBadgeId: 'form-age-badge', dobBadgeId: 'form-dob-badge' }
   ];
@@ -2439,9 +2428,8 @@ async function applyCroppedPhoto() {
   outCanvas.toBlob(async (blob) => {
     try {
       if (!blob) throw new Error('Canvas to Blob conversion failed');
-      const isQuick = currentCropTargetId === 'quick-photo';
-      const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
-      const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
+      const epicVal = (document.getElementById('form-epic')?.value || '').trim().toUpperCase();
+      const voterIdVal = document.getElementById('form-id')?.value || '';
       const formData = new FormData();
       formData.append('fieldType', 'photo');
       formData.append('epic', epicVal);
@@ -2472,9 +2460,8 @@ async function applyCroppedPhoto() {
 
 async function applyOriginalPhotoWithoutCrop() {
   if (currentCropFile) {
-    const isQuick = currentCropTargetId === 'quick-photo';
-    const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
-    const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
+    const epicVal = (document.getElementById('form-epic')?.value || '').trim().toUpperCase();
+    const voterIdVal = document.getElementById('form-id')?.value || '';
     const formData = new FormData();
     formData.append('fieldType', 'photo');
     formData.append('epic', epicVal);
@@ -2512,25 +2499,6 @@ function setVoterPhotoUrl(url, targetHiddenId) {
     if (box) {
       box.innerHTML = renderOldDocPreviewHTML(url, 'मतदाता फोटो (Photo)', epicVal, voterIdVal, 'photo', 'form-photo');
     }
-  } else if (targetHiddenId === 'quick-photo') {
-    const box = document.getElementById('quick-photo-preview-box');
-    const epicVal = (document.getElementById('quick-epic')?.value || '').trim().toUpperCase();
-    const voterIdVal = document.getElementById('quick-id')?.value || '';
-    if (box) {
-      box.innerHTML = renderOldDocPreviewHTML(url, 'मतदाता फोटो (Photo)', epicVal, voterIdVal, 'photo', 'quick-photo');
-    }
-    const qHdr = document.getElementById('quick-header-photo');
-    if (qHdr) qHdr.src = resolveAssetUrl(url, true);
-    
-    const toast = document.getElementById('quickStatusToast');
-    if (toast) {
-      toast.innerHTML = `<span style="color:#16a34a; font-weight:700;"><i class="fa-solid fa-circle-check"></i> मतदाता फोटो सफलतापूर्वक क्रॉप व सुरक्षित हो गई!</span>`;
-      toast.style.display = 'block';
-      clearTimeout(window._quickToastTimer);
-      window._quickToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 3500);
-    }
-    
-    triggerQuickAutoSave();
   }
 }
 
@@ -2539,15 +2507,12 @@ async function uploadFile(fileInputId, hiddenInputId) {
   const input = document.getElementById(fileInputId);
   if (!input || !input.files || input.files.length === 0) return;
 
-  const isQuick = hiddenInputId.startsWith('quick-');
-  const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
-  const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
+  const epicVal = (document.getElementById('form-epic')?.value || '').trim().toUpperCase();
+  const voterIdVal = document.getElementById('form-id')?.value || '';
   const fieldType = hiddenInputId.includes('doc1') ? 'document1' : (hiddenInputId.includes('doc2') ? 'document2' : 'photo');
   const boxMap = {
     'form-doc1': 'doc1-preview-box',
-    'form-doc2': 'doc2-preview-box',
-    'quick-doc1': 'quick-doc1-preview-box',
-    'quick-doc2': 'quick-doc2-preview-box'
+    'form-doc2': 'doc2-preview-box'
   };
   const previewBox = document.getElementById(boxMap[hiddenInputId]);
   if (previewBox) {
@@ -2571,14 +2536,13 @@ async function uploadFile(fileInputId, hiddenInputId) {
       const hiddenInput = document.getElementById(hiddenInputId);
       if (hiddenInput) hiddenInput.value = data.url;
 
-      if (hiddenInputId === 'form-photo' || hiddenInputId === 'quick-photo') {
+      if (hiddenInputId === 'form-photo') {
         setVoterPhotoUrl(data.url, hiddenInputId);
       } else {
         const label = fieldType === 'document1' ? 'दस्तावेज़ 1 (Document 1)' : 'दस्तावेज़ 2 (Document 2)';
         if (previewBox) {
           previewBox.innerHTML = renderOldDocPreviewHTML(data.url, label, epicVal, voterIdVal, fieldType, hiddenInputId);
         }
-        if (isQuick) triggerQuickAutoSave();
       }
     } else {
       throw new Error(data.error || 'Upload failed');
@@ -2734,10 +2698,10 @@ function toggleZoomMode() {
 
 
 // ============================================================
-// MULTI-TAB CONTROLLER (All, HousePrint, Sprint, QuickUpdate, Reports Hub)
+// MULTI-TAB CONTROLLER (All, HousePrint, Unallotted, Approval, Reports Hub)
 // ============================================================
 
-const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'verification', 'pwd', 'age', 'unallotted', 'approval', 'quickupdate', 'stats'];
+const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'verification', 'pwd', 'age', 'unallotted', 'approval', 'stats'];
 const REPORT_SUBTABS = ['reports', 'age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification'];
 let lastReportSubTab = 'age';
 
@@ -2808,11 +2772,6 @@ function switchMainTab(tab) {
     initUnallottedPage();
   } else if (tab === 'approval') {
     initApprovalPage();
-  } else if (tab === 'quickupdate') {
-    setTimeout(() => {
-      const qIn = document.getElementById('quickSearchInput');
-      if (qIn) qIn.focus();
-    }, 100);
   } else if (tab === 'all') {
     fetchVoters();
   }
@@ -3686,403 +3645,6 @@ function printUnallottedList() {
 }
 
 // ============================================================
-// TAB 5: QUICK UPDATE (त्वरित संशोधन)
-// ============================================================
-let currentQuickVoter = null;
-let quickSearchDebounce = null;
-
-async function handleQuickSearchLive(val) {
-  clearTimeout(quickSearchDebounce);
-  const candContainer = document.getElementById('quickSearchCandidates');
-
-  if (!val || val.trim() === '') {
-    document.getElementById('quickUpdateCard').style.display = 'none';
-    document.getElementById('quickEmptyState').style.display = 'block';
-    if (candContainer) candContainer.innerHTML = '';
-    return;
-  }
-
-  quickSearchDebounce = setTimeout(async () => {
-    const voters = await loadAllVotersForList();
-    const qRaw = val.trim();
-    const qClean = qRaw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const qDigits = qRaw.replace(/\D/g, '');
-
-    let matches = [];
-
-    // 1. Exact S.No (if numeric and 1 to 3 digits)
-    if (/^\d{1,3}$/.test(qRaw)) {
-      const sVal = parseInt(qRaw, 10);
-      const snoMatch = voters.find(v => v.sno === sVal);
-      if (snoMatch) matches.push(snoMatch);
-    }
-
-    // 2. Exact EPIC match
-    voters.forEach(v => {
-      const epClean = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (epClean && epClean === qClean && !matches.includes(v)) {
-        matches.push(v);
-      }
-    });
-
-    // 3. EPIC ends with qClean OR EPIC digits end with qDigits (Last digits / suffix match)
-    voters.forEach(v => {
-      const epClean = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const epDigits = epClean.replace(/\D/g, '');
-      if (!matches.includes(v)) {
-        if (qClean.length >= 2 && epClean.endsWith(qClean)) {
-          matches.push(v);
-        } else if (qDigits.length >= 3 && epDigits.endsWith(qDigits)) {
-          matches.push(v);
-        }
-      }
-    });
-
-    // 4. EPIC contains qClean (if length >= 3)
-    if (matches.length === 0 && qClean.length >= 3) {
-      voters.forEach(v => {
-        const epClean = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (epClean.includes(qClean) && !matches.includes(v)) {
-          matches.push(v);
-        }
-      });
-    }
-
-    // 5. Name contains (if letters and length >= 2)
-    if (matches.length === 0 && qRaw.length >= 2 && /[a-zA-Z\u0900-\u097F]/.test(qRaw)) {
-      const qLow = qRaw.toLowerCase();
-      voters.forEach(v => {
-        if (!matches.includes(v)) {
-          const nh = (v.nameHindi || '').toLowerCase();
-          const ne = (v.nameEnglish || '').toLowerCase();
-          if (nh.includes(qLow) || ne.includes(qLow)) {
-            matches.push(v);
-          }
-        }
-      });
-    }
-
-    if (matches.length > 0) {
-      // Open form immediately for best match
-      loadVoterIntoQuickForm(matches[0]);
-
-      if (candContainer) {
-        if (matches.length > 1) {
-          let html = `<span style="font-size: 12px; font-weight: 700; color: #1e3a8a; align-self: center;">कुल ${matches.length} परिणाम:</span>`;
-          matches.slice(0, 8).forEach(m => {
-            const isCur = currentQuickVoter && currentQuickVoter.sno === m.sno;
-            html += `
-              <button type="button" class="btn btn-sm" onclick="loadVoterIntoQuickFormBySno(${m.sno})" style="background: ${isCur ? '#1e3a8a' : '#eff6ff'}; color: ${isCur ? 'white' : '#1e3a8a'}; border: 1px solid #bfdbfe; font-size: 12px; padding: 3px 8px; font-weight: 600; border-radius: 4px; cursor: pointer;">
-                क्र. ${m.sno} &bull; ${m.epic || '-'} (${m.nameHindi || '-'})
-              </button>
-            `;
-          });
-          if (matches.length > 8) {
-            html += `<span style="font-size: 11px; color: #64748b; align-self: center;">+${matches.length - 8} और</span>`;
-          }
-          candContainer.innerHTML = html;
-        } else {
-          candContainer.innerHTML = `<span style="font-size: 12px; color: #16a34a; font-weight: 700;"><i class="fa-solid fa-circle-check"></i> सटीक मिलान: क्र.सं. ${matches[0].sno} &bull; ${matches[0].epic || ''} (${matches[0].nameHindi || ''})</span>`;
-        }
-      }
-    } else {
-      document.getElementById('quickUpdateCard').style.display = 'none';
-      document.getElementById('quickEmptyState').style.display = 'block';
-      if (candContainer) {
-        candContainer.innerHTML = `<span style="font-size: 12px; color: #dc2626; font-weight: 600;"><i class="fa-solid fa-triangle-exclamation"></i> कोई मतदाता नहीं मिला (क्रमांक या EPIC के अंतिम अंक जांचें)</span>`;
-      }
-    }
-  }, 120);
-}
-
-function handleQuickSearchEnter(val) {
-  handleQuickSearchLive(val);
-}
-
-async function loadVoterIntoQuickFormBySno(sno) {
-  const voters = await loadAllVotersForList();
-  const v = voters.find(x => x.sno === sno);
-  if (v) {
-    loadVoterIntoQuickForm(v);
-  }
-}
-
-async function loadVoterIntoQuickForm(v) {
-  // Fetch latest state from server to guarantee instant sync across mobile & computer
-  if (v && (v.id || v.sno)) {
-    try {
-      const res = await fetch(`/api/voters/${encodeURIComponent(v.id || v.sno)}`);
-      if (res.ok) {
-        const fresh = await res.json();
-        v = fresh;
-      }
-    } catch (e) {}
-  }
-  currentQuickVoter = v;
-  document.getElementById('quickEmptyState').style.display = 'none';
-  const card = document.getElementById('quickUpdateCard');
-  card.style.display = 'block';
-
-  document.getElementById('quick-badge-sno').textContent = v.sno || '-';
-  document.getElementById('quick-badge-epic').textContent = v.epic || '-';
-  const qbHouse = document.getElementById('quick-badge-house');
-  if (qbHouse) qbHouse.textContent = `मकान: ${v.houseNo || '-'}`;
-  document.getElementById('quick-header-name').textContent = v.nameHindi || v.nameEnglish || 'मतदाता';
-  const photoEl = document.getElementById('quick-header-photo');
-  photoEl.src = getVoterPhotoUrl(v);
-
-  document.getElementById('quick-id').value = v.id || '';
-  document.getElementById('quick-sno').value = v.sno || '';
-  document.getElementById('quick-epic').value = v.epic || '';
-  document.getElementById('quick-houseNo').value = v.houseNo || '';
-  document.getElementById('quick-nameHindi').value = v.nameHindi || '';
-  document.getElementById('quick-nameEnglish').value = v.nameEnglish ? v.nameEnglish.toUpperCase() : '';
-  document.getElementById('quick-dob').value = v.dob || '';
-  const quickCalcAge = calculateAgeFromDob(v.dob);
-  document.getElementById('quick-age').value = (quickCalcAge !== null ? quickCalcAge : (v.age || ''));
-  document.getElementById('quick-gender').value = v.gender || 'पुरुष';
-
-  const st = v.voterStatus || 'जीवित';
-  const quickStatusEl = document.getElementById('quick-voterStatus');
-  if (quickStatusEl) {
-    quickStatusEl.value = st;
-    updateQuickStatusStyling(st);
-  }
-
-  document.getElementById('quick-mobile1').value = v.mobile1 ? String(v.mobile1).replace(/\D/g, '').slice(0, 10) : '';
-  document.getElementById('quick-mobile2').value = v.mobile2 ? String(v.mobile2).replace(/\D/g, '').slice(0, 10) : '';
-  document.getElementById('quick-aadharNo').value = v.aadharNo ? String(v.aadharNo).replace(/\D/g, '').slice(0, 12) : '';
-  document.getElementById('quick-photo').value = v.photo || '';
-  
-  const qDoc1 = document.getElementById('quick-doc1');
-  if (qDoc1) qDoc1.value = v.doc1 || '';
-  const qDoc2 = document.getElementById('quick-doc2');
-  if (qDoc2) qDoc2.value = v.doc2 || '';
-
-  // Quick Photo, Doc 1, Doc 2 Preview with View & Download
-  const qPhotoBox = document.getElementById('quick-photo-preview-box');
-  if (qPhotoBox) {
-    qPhotoBox.innerHTML = renderOldDocPreviewHTML(v.photo || '', 'मतदाता फोटो (Photo)', v.epic, v.id, 'photo', 'quick-photo');
-  }
-
-  const qDoc1Box = document.getElementById('quick-doc1-preview-box');
-  if (qDoc1Box) {
-    qDoc1Box.innerHTML = renderOldDocPreviewHTML(v.doc1 || '', 'दस्तावेज़ 1 (Document 1)', v.epic, v.id, 'document1', 'quick-doc1');
-  }
-
-  const qDoc2Box = document.getElementById('quick-doc2-preview-box');
-  if (qDoc2Box) {
-    qDoc2Box.innerHTML = renderOldDocPreviewHTML(v.doc2 || '', 'दस्तावेज़ 2 (Document 2)', v.epic, v.id, 'document2', 'quick-doc2');
-  }
-
-  document.getElementById('quick-fatherHindi').value = v.fatherHindi || '';
-  document.getElementById('quick-fatherEnglish').value = v.fatherEnglish ? v.fatherEnglish.toUpperCase() : '';
-  document.getElementById('quick-motherHindi').value = v.motherHindi || '';
-  document.getElementById('quick-motherEnglish').value = v.motherEnglish ? v.motherEnglish.toUpperCase() : '';
-  document.getElementById('quick-husbandHindi').value = v.husbandHindi || '';
-  document.getElementById('quick-husbandEnglish').value = v.husbandEnglish ? v.husbandEnglish.toUpperCase() : '';
-  document.getElementById('quick-anubhagNameAddress').value = v.anubhagNameAddress || '';
-
-  document.getElementById('quick-disability').value = v.disability || 'No';
-  document.getElementById('quick-disabilityType').value = v.disabilityType || '';
-  document.getElementById('quick-disabilityPercent').value = v.disabilityPercent || '';
-
-  // Trigger input event to update live badges and age auto-calculation
-  ['quick-mobile1', 'quick-mobile2', 'quick-aadharNo', 'quick-dob'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.dispatchEvent(new Event('input'));
-  });
-}
-
-function updateQuickStatusStyling(status) {
-  const badge = document.getElementById('quick-badge-status');
-  const isDead = (status === 'मृत' || status === 'dead' || status === 'Dead');
-  if (badge) {
-    if (isDead) {
-      badge.textContent = '❌ मृत (Dead)';
-      badge.style.background = '#dc2626';
-    } else {
-      badge.textContent = '✅ जीवित (Alive)';
-      badge.style.background = '#16a34a';
-    }
-  }
-  const statusSelect = document.getElementById('quick-voterStatus');
-  if (statusSelect) {
-    if (isDead) {
-      statusSelect.style.borderColor = '#ef4444';
-      statusSelect.style.backgroundColor = '#fef2f2';
-      statusSelect.style.color = '#dc2626';
-    } else {
-      statusSelect.style.borderColor = '#10b981';
-      statusSelect.style.backgroundColor = '#ecfdf5';
-      statusSelect.style.color = '#047857';
-    }
-  }
-}
-
-// ============================================================
-// AUTO-SAVE ON TAB & CHANGE FOR QUICK UPDATE
-// ============================================================
-let quickAutoSaveTimer = null;
-let isQuickAutoSaving = false;
-
-function triggerQuickAutoSave() {
-  if (!currentQuickVoter) return;
-  const toast = document.getElementById('quickStatusToast');
-  if (toast) {
-    toast.innerHTML = `<span style="color:#d97706; font-weight:700;"><i class="fa-solid fa-pen"></i> बदलाव तैयार — Confirmation के लिए 'तुरंत सुरक्षित करें' दबाएं</span>`;
-    toast.style.display = 'block';
-  }
-}
-
-async function executeQuickAutoSave() {
-  // Auto-save disabled when confirmation + Approval workflow is active; use saveQuickUpdate()
-  triggerQuickAutoSave();
-}
-
-function setupQuickAutoSave() {
-  const form = document.getElementById('quickUpdateForm');
-  if (!form) return;
-
-  // On Tab keydown anywhere in the form, trigger auto-save
-  form.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      triggerQuickAutoSave();
-    }
-  });
-
-  // On change or blur of form controls, also auto-save
-  form.addEventListener('change', (e) => {
-    if (e.target && e.target.type === 'file') return; // File upload has separate handler
-    triggerQuickAutoSave();
-  });
-}
-
-async function saveQuickUpdate() {
-  if (!currentQuickVoter) return;
-
-      // S.No can be null/empty or unique positive integer
-  const snoInput = document.getElementById('quick-sno');
-  const parsedSno = parseOptionalSnoInput(snoInput);
-  if (!parsedSno.valid) {
-    alert('⚠️ कृपया वैध क्र. सं. (S.No.) दर्ज करें या खाली छोड़ें।');
-    if (snoInput) snoInput.focus();
-    return;
-  }
-  const snoVal = parsedSno.value;
-
-  // Strict Validation: Mobile must be 10 digits if provided, Aadhaar must be 12 digits if provided
-  const m1 = document.getElementById('quick-mobile1').value.replace(/\D/g, '');
-  if (m1 && m1.length !== 10) {
-    alert(`⚠️ मोबाइल नंबर 1 पूरे 10 अंकों का होना चाहिए! (आपने ${m1.length} अंक लिखे हैं)`);
-    document.getElementById('quick-mobile1').focus();
-    return;
-  }
-  const m2 = document.getElementById('quick-mobile2').value.replace(/\D/g, '');
-  if (m2 && m2.length !== 10) {
-    alert(`⚠️ मोबाइल नंबर 2 पूरे 10 अंकों का होना चाहिए! (आपने ${m2.length} अंक लिखे हैं)`);
-    document.getElementById('quick-mobile2').focus();
-    return;
-  }
-  const aadh = document.getElementById('quick-aadharNo').value.replace(/\D/g, '');
-  if (aadh && aadh.length !== 12) {
-    alert(`⚠️ आधार नंबर पूरे 12 अंकों का होना चाहिए! (आपने ${aadh.length} अंक लिखे हैं)`);
-    document.getElementById('quick-aadharNo').focus();
-    return;
-  }
-
-  const id = document.getElementById('quick-id').value;
-  const epicVal = document.getElementById('quick-epic').value.trim().toUpperCase();
-  const payload = {
-    sno: snoVal,
-    epic: epicVal || null, // Optional: null or unique
-    houseNo: document.getElementById('quick-houseNo').value.trim(),
-    nameHindi: document.getElementById('quick-nameHindi').value.trim(),
-    nameEnglish: document.getElementById('quick-nameEnglish').value.trim().toUpperCase() || null,
-    age: parseInt(document.getElementById('quick-age').value) || (calculateAgeFromDob(formatDobValue(document.getElementById('quick-dob').value.trim(), true)) || null),
-    gender: document.getElementById('quick-gender').value,
-    voterStatus: document.getElementById('quick-voterStatus') ? document.getElementById('quick-voterStatus').value : 'जीवित',
-    dob: formatDobValue(document.getElementById('quick-dob').value.trim(), true) || null,
-    mobile1: document.getElementById('quick-mobile1').value.replace(/\D/g, '').slice(0, 10) || null,
-    mobile2: document.getElementById('quick-mobile2').value.replace(/\D/g, '').slice(0, 10) || null,
-    aadharNo: document.getElementById('quick-aadharNo').value.replace(/\D/g, '').slice(0, 12) || null,
-    photo: document.getElementById('quick-photo').value || currentQuickVoter.photo,
-    doc1: document.getElementById('quick-doc1') ? (document.getElementById('quick-doc1').value || null) : null,
-    doc2: document.getElementById('quick-doc2') ? (document.getElementById('quick-doc2').value || null) : null,
-    fatherHindi: document.getElementById('quick-fatherHindi').value.trim() || null,
-    fatherEnglish: document.getElementById('quick-fatherEnglish').value.trim().toUpperCase() || null,
-    motherHindi: document.getElementById('quick-motherHindi').value.trim() || null,
-    motherEnglish: document.getElementById('quick-motherEnglish').value.trim().toUpperCase() || null,
-    husbandHindi: document.getElementById('quick-husbandHindi').value.trim() || null,
-    husbandEnglish: document.getElementById('quick-husbandEnglish').value.trim().toUpperCase() || null,
-    anubhagNameAddress: document.getElementById('quick-anubhagNameAddress').value.trim(),
-    disability: document.getElementById('quick-disability').value,
-    disabilityType: document.getElementById('quick-disabilityType').value.trim() || null,
-    disabilityPercent: document.getElementById('quick-disabilityPercent').value.trim() || null
-  };
-
-  try {
-    const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: payload.sno, epic: payload.epic, excludeId: id });
-    if (snoDup) {
-      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! S.No. ${payload.sno} पहले से "${snoDup.nameHindi || ''}" पर दर्ज है।`);
-      document.getElementById('quick-sno')?.focus();
-      return;
-    }
-    if (epicDup) {
-      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! EPIC ID "${payload.epic}" पहले से क्र.सं. ${epicDup.sno || 'Null'} ("${epicDup.nameHindi || ''}") पर दर्ज है।`);
-      document.getElementById('quick-epic')?.focus();
-      return;
-    }
-    const confirmed = await askActionConfirmation({
-      title: 'त्वरित संशोधन की पुष्टि करें (Confirm Update)',
-      headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
-      okText: 'हाँ, Approval में भेजें',
-      okBtnClass: 'btn btn-primary',
-      bodyHtml: `
-        <div style="font-weight:700; margin-bottom:8px;">क्या आप <b>${escapeHtml(payload.nameHindi || payload.nameEnglish || '')}</b> के बदलावों को Approval Queue में भेजना चाहते हैं?</div>
-        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:13px;">
-          <b>S.No.:</b> ${escapeHtml(payload.sno || '-')} &nbsp;|&nbsp; <b>EPIC:</b> ${escapeHtml(payload.epic || '-')} &nbsp;|&nbsp; <b>मकान:</b> ${escapeHtml(payload.houseNo || '-')}
-        </div>
-      `
-    });
-    if (!confirmed) return;
-
-    const res = await fetch('/api/approvals', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', targetId: id, payload })
-    });
-    if (res.ok) {
-      await fetchStats();
-      const toast = document.getElementById('quickStatusToast');
-      if (toast) {
-        toast.innerHTML = `<span style="color:#1e3a8a;"><i class="fa-solid fa-clipboard-check"></i> क्र.सं. ${payload.sno || '-'} (${escapeHtml(payload.nameHindi)}) Approval Tab में भेजा गया! Approve होते ही सेव होगा।</span>`;
-        toast.style.display = 'block';
-        setTimeout(() => { toast.style.display = 'none'; }, 4500);
-      }
-      alert('✅ संशोधन अनुरोध Approval Tab में भेज दिया गया है! Approve करते ही डेटाबेस में अपडेट होगा।');
-    } else {
-      const err = await res.json();
-      alert('अपडेट करने में समस्या आई: ' + (err.error || 'Server Error'));
-    }
-  } catch (e) {
-    console.error('Save quick update error:', e);
-    alert('त्रुटि: अपडेट नहीं हो सका। ' + e.message);
-  }
-}
-
-function quickNavVoter(direction) {
-  if (!currentQuickVoter) {
-    handleQuickSearchLive('1');
-    return;
-  }
-  const nextSno = Math.max(1, Math.min(941, (currentQuickVoter.sno || 1) + direction));
-  document.getElementById('quickSearchInput').value = nextSno;
-  handleQuickSearchLive(String(nextSno));
-}
-
-
-// ============================================================
 // TAB 7: HOUSE-WISE VOTER & MOBILE LIST (मकान अनुसार सूची व प्रिंट)
 // ============================================================
 let isHouseCompact = false;
@@ -4935,19 +4497,13 @@ function verifNavImage(delta) {
 function initTransliterationBindings() {
   if (typeof bindTransliteration !== 'function') return;
 
-  // 1. Quick Update Form
-  bindTransliteration('quick-nameEnglish', 'quick-nameHindi');
-  bindTransliteration('quick-fatherEnglish', 'quick-fatherHindi');
-  bindTransliteration('quick-motherEnglish', 'quick-motherHindi');
-  bindTransliteration('quick-husbandEnglish', 'quick-husbandHindi');
-
-  // 2. Verification Form
+  // 1. Verification Form
   bindTransliteration('verif-nameEnglish', 'verif-nameHindi');
   bindTransliteration('verif-fatherEnglish', 'verif-fatherHindi');
   bindTransliteration('verif-motherEnglish', 'verif-motherHindi');
   bindTransliteration('verif-husbandEnglish', 'verif-husbandHindi');
 
-  // 3. Add / Edit Modal Form
+  // 2. Add / Edit Modal Form
   bindTransliteration('form-nameEnglish', 'form-nameHindi');
   bindTransliteration('form-fatherEnglish', 'form-fatherHindi');
   bindTransliteration('form-motherEnglish', 'form-motherHindi');
@@ -5134,8 +4690,7 @@ async function findDuplicateSnoOrEpic({ sno, epic, excludeId }) {
 
 function initLiveDuplicateChecks() {
   const pairs = [
-    { snoId: 'form-sno', epicId: 'form-epic', idEl: 'form-id', snoWarn: 'form-sno-dup-warn', epicWarn: 'form-epic-dup-warn' },
-    { snoId: 'quick-sno', epicId: 'quick-epic', idEl: 'quick-id', snoWarn: 'quick-sno-dup-warn', epicWarn: 'quick-epic-dup-warn' }
+    { snoId: 'form-sno', epicId: 'form-epic', idEl: 'form-id', snoWarn: 'form-sno-dup-warn', epicWarn: 'form-epic-dup-warn' }
   ];
   pairs.forEach(({ snoId, epicId, idEl, snoWarn, epicWarn }) => {
     const snoEl = document.getElementById(snoId);
