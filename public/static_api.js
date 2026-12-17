@@ -12,7 +12,7 @@
   const IDB_STORE = 'kv';
   const IDB_VOTERS_KEY = 'voters_v1';
   const IDB_SYNC_REV_KEY = 'voters_sync_rev_v1';
-  const STATIC_DATA_VERSION = '2026-12-17-957-v1';
+  const STATIC_DATA_VERSION = '2026-12-17-957-v2';
   const IDB_APPROVALS_KEY = 'approvals_v1';
   const isGitHubOrStaticHost =
     location.hostname.endsWith('.github.io') ||

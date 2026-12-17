@@ -18,7 +18,7 @@ let formMode = 'add'; // 'add' or 'edit'
 let currentSlipModalView = 'epic'; // 'epic' | 'slip'
 let currentSlipVoter = null;
 
-const PHOTO_CACHE_BUST = 'vpic3';
+const PHOTO_CACHE_BUST = 'vpic4';
 const OFFLINE_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="88" height="108" viewBox="0 0 88 108">' +
     '<rect width="88" height="108" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>' +
@@ -4001,7 +4001,7 @@ function generateContinuousA4FlowHTML(votersList, modeTitle, prefix, options = {
         <td style="text-align:center;"><span class="${prefix}-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
         <td style="text-align:center;"><span class="${prefix}-badge-house">${escapeHtml(v.houseNo || '-')}</span></td>
         <td style="text-align:center; padding:1px;">
-          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="${imgSize} object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
+          <img src="${photoSrc}" ${forPrint ? '' : 'loading="lazy"'} onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="${imgSize} object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
         </td>
         <td title="${escapeHtml((v.nameHindi || '') + (v.nameEnglish ? ' (' + v.nameEnglish + ')' : ''))}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
           <span class="${prefix}-name-hi">${escapeHtml(v.nameHindi || '-')}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${escapeHtml(v.nameEnglish)})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">❌DEAD</span>` : ''}
