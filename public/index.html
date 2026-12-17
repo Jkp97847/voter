@@ -7,7 +7,7 @@
   <!-- Local Offline FontAwesome Assets -->
   <link rel="stylesheet" href="fa/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=5.0">
+  <link rel="stylesheet" href="style.css?v=5.1">
   <!-- Local Offline QRCode.js and Transliterate.js -->
   <script src="qrcode.min.js"></script>
   <script src="transliterate.js?v=3.1"></script>
@@ -857,10 +857,10 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 12px;">
           <div>
             <h2 style="font-size: 20px; color: #b45309; font-weight: 800; display: flex; align-items: center; gap: 8px;">
-              <i class="fa-solid fa-house-circle-check" style="color: #d97706;"></i> मकान अनुसार मतदाता सूची (House-wise A4 Full Printable Area Print)
+              <i class="fa-solid fa-house-circle-check" style="color: #d97706;"></i> मकान अनुसार मतदाता प्रिंट (House-wise A4 Print — सूची वाइज व वोटर लिस्ट वाइज)
             </h2>
             <p style="font-size: 13px; color: #475569; margin-top: 3px;">
-              मकान संख्या के अनुसार क्रमबद्ध (Sorted by H_No) — <b>पूरे A4 प्रिंटेबल एरिया</b> को भरते हुए लगातार प्रिंट (Mob 1, Mob 2 व सभी कॉलम A4 में फिट)।
+              दोनों विकल्प <b>H_No (मकान नंबर) के क्रम में</b> तथा समान <b>A4 प्रिंटेबल एरिया सेटिंग</b> पर आधारित हैं — प्रिंट करने हेतु लेआउट चुनें:
             </p>
           </div>
           <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -868,17 +868,20 @@
               <i class="fa-solid fa-print"></i> वर्तमान फ़िल्टर प्रिंट करें (Print Filtered A4)
             </button>
             <button class="btn btn-success" onclick="printHousePrintAll()" style="font-weight: 800; padding: 10px 20px; font-size: 15px; background: #16a34a; box-shadow: 0 2px 4px rgba(22,163,74,0.3);">
-              <i class="fa-solid fa-print"></i> पूरी सूची A4 प्रिंट करें (Print Full A4 Auto-Fill)
+              <i class="fa-solid fa-print"></i> पूरी सूची A4 प्रिंट करें (Print Full A4)
             </button>
           </div>
         </div>
 
         <!-- Controls Toolbar -->
         <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: white; padding: 12px 16px; border-radius: 8px; border: 1.5px solid #fde68a;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; font-weight: 800;">
-              <i class="fa-solid fa-maximize"></i> A4 फुल प्रिंटेबल एरिया मोड (कोई 25/पेज सीमा नहीं)
-            </span>
+          <div class="hp-mode-switch" role="group" aria-label="House Print Layout Option">
+            <button type="button" id="hp-mode-suchi" class="hp-mode-btn active" onclick="setHpFormatMode('suchi')">
+              <i class="fa-solid fa-table"></i> सूची वाइज (Suchi Wise)
+            </button>
+            <button type="button" id="hp-mode-voterlist" class="hp-mode-btn" onclick="setHpFormatMode('voterlist')">
+              <i class="fa-solid fa-address-card"></i> वोटर लिस्ट वाइज (Voter List)
+            </button>
           </div>
 
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -1897,6 +1900,6 @@
   </div>
 
   <script src="static_api.js?v=1.8"></script>
-  <script src="app.js?v=5.7"></script>
+  <script src="app.js?v=5.8"></script>
 </body>
 </html>

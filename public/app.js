@@ -3888,10 +3888,11 @@ function printHouseWiseList() {
 }
 
 // ============================================================
-// TAB: HOUSE-WISE FULL A4 PRINTABLE AREA PRINT (मकान अनुसार सघन A4 प्रिंट)
+// TAB: HOUSE-WISE FULL A4 PRINTABLE AREA PRINT (सूची वाइज + वोटर लिस्ट वाइज)
 // ============================================================
 let hpAllVoters = [];
 let hpFilteredVoters = [];
+let hpFormatMode = 'suchi'; // 'suchi' | 'voterlist'
 
 function sortVotersByHouseNo(voters) {
   return [...voters].sort((a, b) => {
@@ -3920,8 +3921,94 @@ async function initHousePrintPage() {
 function updateHpCounter() {
   const counter = document.getElementById('hp-page-counter');
   if (counter) {
-    counter.textContent = `कुल मतदाता: ${hpFilteredVoters.length} (A4 Auto-Flow)`;
+    if (hpFormatMode === 'voterlist') {
+      const pages = Math.ceil(hpFilteredVoters.length / 24) || 1;
+      counter.textContent = `कुल मतदाता: ${hpFilteredVoters.length} (${pages} A4 पृष्ठ • Voter List)`;
+    } else {
+      counter.textContent = `कुल मतदाता: ${hpFilteredVoters.length} (A4 सूची वाइज)`;
+    }
   }
+}
+
+function setHpFormatMode(mode) {
+  hpFormatMode = (mode === 'voterlist') ? 'voterlist' : 'suchi';
+  const btnSuchi = document.getElementById('hp-mode-suchi');
+  const btnVl = document.getElementById('hp-mode-voterlist');
+  if (btnSuchi) btnSuchi.classList.toggle('active', hpFormatMode === 'suchi');
+  if (btnVl) btnVl.classList.toggle('active', hpFormatMode === 'voterlist');
+  updateHpCounter();
+  renderHousePrintPreview();
+}
+
+function generateHpVoterListA4HTML(votersList, forPrint = false) {
+  const perPage = 24;
+  const totalPages = Math.ceil(votersList.length / perPage) || 1;
+  let pagesHtml = '';
+
+  for (let p = 1; p <= totalPages; p++) {
+    const startIdx = (p - 1) * perPage;
+    const pageVoters = votersList.slice(startIdx, startIdx + perPage);
+    const firstH = pageVoters.length > 0 ? (pageVoters[0].houseNo || '-') : '-';
+    const lastH = pageVoters.length > 0 ? (pageVoters[pageVoters.length - 1].houseNo || '-') : '-';
+
+    const cardsHtml = pageVoters.map((v) => {
+      const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
+      const photoSrc = getVoterPhotoUrl(v);
+      const voterNameBoth = getPrintVoterName(v);
+      const relText = escapeHtml(getPrintRelationEnglish(v));
+      const genderEn = escapeHtml(getPrintGenderShortEn(v));
+      const mobParts = [];
+      if (v.mobile1) mobParts.push(escapeHtml(v.mobile1));
+      if (v.mobile2 && v.mobile2 !== v.mobile1) mobParts.push(escapeHtml(v.mobile2));
+      const mobText = mobParts.length > 0 ? mobParts.join(', ') : '-';
+      const aadText = v.aadharNo ? escapeHtml(v.aadharNo) : '-';
+
+      return `
+        <div class="voter-box-24 ${isDead ? 'vbox-dead' : ''}">
+          ${isDead ? '<div class="vbox-dead-stamp">❌ DEAD</div>' : ''}
+          <div class="vbox-head">
+            <span class="vbox-sno">S.No: <b>${v.sno || '-'}</b> | H_No: <b style="color:#065f46;">${escapeHtml(v.houseNo || '-')}</b></span>
+            <span class="vbox-epic">${escapeHtml(v.epic || '-')}${isDead ? ' <b style="color:#dc2626;">[DEAD]</b>' : ''}</span>
+          </div>
+          <div class="vbox-body">
+            <div class="vbox-details">
+              <div class="vbox-row">Name: <b>${escapeHtml(voterNameBoth)}</b></div>
+              <div class="vbox-row">F/H: <b>${relText}</b></div>
+              <div class="vbox-row">DOB: <b>${escapeHtml(v.dob || '-')}</b> &nbsp;|&nbsp; Gen: <b>${genderEn}</b></div>
+              <div class="vbox-row">Mob: <b style="font-family:monospace;">${mobText}</b></div>
+              <div class="vbox-row">Aadhar: <b style="font-family:monospace;">${aadText}</b></div>
+            </div>
+            <div class="vbox-photo-wrap">
+              <img src="${photoSrc}" ${forPrint ? '' : 'loading="lazy"'} alt="Photo" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    pagesHtml += `
+      <div class="a4-voterlist-page">
+        <div class="a4-voterlist-header">
+          <div class="a4-voterlist-header-row1">
+            <span>विधान सभा क्षेत्र : 23 - रतनगढ़</span>
+            <span>भाग संख्या : 30 (राजलदेसर) &bull; मकानवार वोटर लिस्ट (H_No क्रम)</span>
+            <span>संसदीय : 3 - चूरू</span>
+          </div>
+          <div class="a4-voterlist-header-row2">
+            <span><b>H_No (मकान नं.):</b> ${escapeHtml(firstH)} से ${escapeHtml(lastH)}</span>
+            <span><b>पृष्ठ संख्या :</b> ${p} / ${totalPages}</span>
+          </div>
+        </div>
+        <div class="a4-voterlist-grid">${cardsHtml}</div>
+        <div class="a4-voterlist-footer">
+          <span>कुल मतदाता : ${pageVoters.length} (इस पृष्ठ पर)</span>
+          <span>निर्वाचन नामावली 2027 S20 राजस्थान &bull; H_No क्रम</span>
+          <span>पृष्ठ ${p} / ${totalPages}</span>
+        </div>
+      </div>
+    `;
+  }
+  return pagesHtml;
 }
 
 async function hpFilterSection(sec) {
@@ -4067,12 +4154,16 @@ function renderHousePrintPreview() {
     return;
   }
 
-  container.innerHTML = generateContinuousA4FlowHTML(
-    hpFilteredVoters,
-    'मकान अनुसार मतदाता सूची (A4 Full Printable Area)',
-    'hp',
-    { forPrint: true, includeActions: false }
-  );
+  if (hpFormatMode === 'voterlist') {
+    container.innerHTML = generateHpVoterListA4HTML(hpFilteredVoters, false);
+  } else {
+    container.innerHTML = generateContinuousA4FlowHTML(
+      hpFilteredVoters,
+      'मकान अनुसार मतदाता सूची (A4 Full Printable Area)',
+      'hp',
+      { forPrint: false, includeActions: false }
+    );
+  }
 }
 
 function executeHousePrintA4(listToPrint, titleText) {
@@ -4080,13 +4171,17 @@ function executeHousePrintA4(listToPrint, titleText) {
   if (!printArea || !listToPrint || listToPrint.length === 0) return;
 
   const styleEl = setA4PrintOrientation('portrait', '4mm 4mm');
-  // Continuous A4 flow: fills the entire printable A4 sheet before breaking to the next page
-  printArea.innerHTML = generateContinuousA4FlowHTML(
-    listToPrint,
-    titleText,
-    'hp',
-    { forPrint: true, includeActions: false }
-  );
+  // Same A4 setting for both modes: continuously fills A4 printable area in H_No order
+  if (hpFormatMode === 'voterlist') {
+    printArea.innerHTML = generateHpVoterListA4HTML(listToPrint, true);
+  } else {
+    printArea.innerHTML = generateContinuousA4FlowHTML(
+      listToPrint,
+      titleText,
+      'hp',
+      { forPrint: true, includeActions: false }
+    );
+  }
 
   document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
   document.body.classList.add('printing-houseprint');
