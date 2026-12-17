@@ -7,9 +7,11 @@
 (function () {
   const ORIGINAL_FETCH = window.fetch.bind(window);
   const STORAGE_KEY = 'voterPortalStaticData_v1';
+  const APPROVAL_STORAGE_KEY = 'voterPortalPendingApprovals_v1';
   const IDB_NAME = 'VoterPortalStaticDB';
   const IDB_STORE = 'kv';
   const IDB_VOTERS_KEY = 'voters_v1';
+  const IDB_APPROVALS_KEY = 'approvals_v1';
   const isGitHubOrStaticHost =
     location.hostname.endsWith('.github.io') ||
     location.protocol === 'file:';
@@ -17,6 +19,7 @@
   let staticMode = isGitHubOrStaticHost;
   let backendChecked = isGitHubOrStaticHost;
   let votersCache = null;
+  let approvalsCache = null;
 
   const SVG_PHOTO_PLACEHOLDER =
     'data:image/svg+xml;utf8,' +
@@ -156,7 +159,7 @@
     return /^\d/.test(s);
   }
 
-  function computeStats(voters) {
+  function computeStats(voters, pendingCount = 0) {
     const sections = new Set();
     const houses = new Set();
     let male = 0, female = 0, other = 0, disabled = 0, withMobile = 0, withAadhar = 0, alive = 0, dead = 0, unallotted = 0;
@@ -197,8 +200,129 @@
       alive,
       dead,
       unallotted,
+      pendingApprovals: pendingCount,
       sections: Array.from(sections).sort((a, b) => a - b)
     };
+  }
+
+  async function ensureStaticApprovalsLoaded() {
+    if (approvalsCache) return approvalsCache;
+    try {
+      const idb = await idbGet(IDB_APPROVALS_KEY);
+      if (Array.isArray(idb)) {
+        approvalsCache = idb;
+        return approvalsCache;
+      }
+    } catch (e) {}
+    try {
+      const saved = localStorage.getItem(APPROVAL_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          approvalsCache = parsed;
+          return approvalsCache;
+        }
+      }
+    } catch (e) {}
+    approvalsCache = [];
+    return approvalsCache;
+  }
+
+  async function saveStaticApprovals(list) {
+    approvalsCache = list;
+    await idbSet(IDB_APPROVALS_KEY, list);
+    try {
+      localStorage.setItem(APPROVAL_STORAGE_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+
+  function computeStaticDiffs(beforeObj, afterObj) {
+    const fields = [
+      ['sno', 'S.No.'], ['epic', 'EPIC ID'], ['houseNo', 'मकान नं.'], ['voterStatus', 'Status'],
+      ['nameHindi', 'नाम (HI)'], ['nameEnglish', 'Name (EN)'], ['dob', 'DOB'], ['age', 'Age'],
+      ['gender', 'Gender'], ['mobile1', 'Mob 1'], ['mobile2', 'Mob 2'], ['aadharNo', 'Aadhaar'],
+      ['fatherHindi', 'पिता (HI)'], ['fatherEnglish', 'Father (EN)'],
+      ['motherHindi', 'माता (HI)'], ['motherEnglish', 'Mother (EN)'],
+      ['husbandHindi', 'पति (HI)'], ['husbandEnglish', 'Husband (EN)'],
+      ['anubhagNameAddress', 'अनुभाग'], ['photo', 'Photo'], ['doc1', 'Document 1'], ['doc2', 'Document 2'],
+      ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %']
+    ];
+    const diffs = [];
+    for (const [k, label] of fields) {
+      const o = beforeObj && beforeObj[k] !== undefined && beforeObj[k] !== null ? String(beforeObj[k]) : '';
+      const n = afterObj && afterObj[k] !== undefined && afterObj[k] !== null ? String(afterObj[k]) : '';
+      if (o !== n) diffs.push({ field: k, label, oldVal: o || '-', newVal: n || '-' });
+    }
+    return diffs;
+  }
+
+  function prepareStaticInsert(voters, body, pending = []) {
+    const hasSno = body.sno !== undefined && body.sno !== null && String(body.sno).trim() !== '';
+    let reqSno = null;
+    if (hasSno) {
+      reqSno = Number(String(body.sno).trim());
+      if (!Number.isInteger(reqSno) || reqSno < 1) {
+        return { error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' };
+      }
+      if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno) ||
+          pending.some((a) => (a.action === 'insert' || a.action === 'update') && a.payload && parseInt(a.payload.sno, 10) === reqSno)) {
+        return { error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद/पेंडिंग है।` };
+      }
+    }
+    const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
+    if (cleanEpic && (
+      voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic) ||
+      pending.some((a) => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic)
+    )) {
+      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद/पेंडिंग है।` };
+    }
+    return {
+      voter: {
+        ...body,
+        id: body.id || `voter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sno: reqSno,
+        epic: cleanEpic,
+        age: body.age || calcAgeFromDob(body.dob),
+        voterStatus: body.voterStatus || 'जीवित'
+      }
+    };
+  }
+
+  function prepareStaticUpdate(voters, id, body, pending = [], excludeApprovalId = null) {
+    const idx = voters.findIndex((v) =>
+      String(v.id) === String(id) ||
+      (v.epic && String(v.epic).toLowerCase() === String(id).toLowerCase()) ||
+      (v.sno !== null && v.sno !== undefined && String(v.sno) === String(id))
+    );
+    if (idx === -1) return { error: 'Voter not found', status: 404 };
+    const existing = voters[idx];
+    let updatedSno = existing.sno !== undefined ? existing.sno : null;
+    if (body.sno !== undefined) {
+      const hasSno = body.sno !== null && String(body.sno).trim() !== '';
+      if (!hasSno) {
+        updatedSno = null;
+      } else {
+        const n = Number(String(body.sno).trim());
+        if (!Number.isInteger(n) || n < 1) return { error: 'अमान्य मतदाता क्रमांक (S.No.)।' };
+        if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === n && String(v.id) !== String(existing.id)) ||
+            pending.some((a) => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && parseInt(a.payload.sno, 10) === n)) {
+          return { error: `मतदाता क्रमांक ${n} पहले से मौजूद/पेंडिंग है।` };
+        }
+        updatedSno = n;
+      }
+    }
+    let updatedEpic = existing.epic || null;
+    if (body.epic !== undefined) {
+      const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
+      if (cleanEpic && (
+        voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic && String(v.id) !== String(existing.id)) ||
+        pending.some((a) => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic)
+      )) {
+        return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद/पेंडिंग है।` };
+      }
+      updatedEpic = cleanEpic;
+    }
+    return { idx, existing, voter: { ...existing, ...body, sno: updatedSno, epic: updatedEpic } };
   }
 
   function filterAndSortVoters(votersList, params) {
@@ -310,7 +434,94 @@
     let voters = await ensureStaticVotersLoaded();
 
     if (p === '/api/stats' && method === 'GET') {
-      return jsonResponse(computeStats(voters));
+      const pending = await ensureStaticApprovalsLoaded();
+      return jsonResponse(computeStats(voters, pending.length));
+    }
+
+    if (p === '/api/approvals' && method === 'GET') {
+      const list = (await ensureStaticApprovalsLoaded()).slice().sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
+      return jsonResponse({
+        total: list.length,
+        counts: {
+          insert: list.filter((a) => a.action === 'insert').length,
+          update: list.filter((a) => a.action === 'update').length,
+          delete: list.filter((a) => a.action === 'delete').length
+        },
+        approvals: list
+      });
+    }
+
+    if (p === '/api/approvals' && method === 'POST') {
+      const body = JSON.parse((init && init.body) || '{}');
+      const { action, targetId = null, payload = {} } = body;
+      if (!['insert', 'update', 'delete'].includes(action)) {
+        return jsonResponse({ error: 'Invalid approval action' }, 400);
+      }
+      const pending = (await ensureStaticApprovalsLoaded()).slice();
+      const approvalId = `appr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      let item = null;
+      if (action === 'insert') {
+        const prep = prepareStaticInsert(voters, payload, pending);
+        if (prep.error) return jsonResponse({ error: prep.error }, 400);
+        item = { id: approvalId, action: 'insert', targetId: prep.voter.id, requestedAt: new Date().toISOString(), beforeData: null, payload: prep.voter, changedFields: [] };
+      } else if (action === 'update') {
+        const prep = prepareStaticUpdate(voters, targetId, payload, pending);
+        if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
+        item = { id: approvalId, action: 'update', targetId: prep.existing.id, requestedAt: new Date().toISOString(), beforeData: prep.existing, payload: prep.voter, changedFields: computeStaticDiffs(prep.existing, prep.voter) };
+      } else {
+        const idx = voters.findIndex((v) => String(v.id) === String(targetId));
+        if (idx === -1) return jsonResponse({ error: 'Voter not found' }, 404);
+        item = { id: approvalId, action: 'delete', targetId: voters[idx].id, requestedAt: new Date().toISOString(), beforeData: voters[idx], payload: null, changedFields: [] };
+      }
+      pending.push(item);
+      await saveStaticApprovals(pending);
+      return jsonResponse({ success: true, queued: true, approval: item, pendingCount: pending.length, message: 'अनुरोध Approval Tab में भेज दिया गया है!' }, 201);
+    }
+
+    if (p === '/api/approvals/approve' && method === 'POST') {
+      const { ids = [], approveAll = false } = JSON.parse((init && init.body) || '{}');
+      let pending = (await ensureStaticApprovalsLoaded()).slice();
+      const targetSet = approveAll ? new Set(pending.map((a) => a.id)) : new Set((ids || []).map(String));
+      if (targetSet.size === 0) return jsonResponse({ error: 'कृपया कम से कम एक अनुरोध चुनें।' }, 400);
+
+      const ordered = pending.filter((a) => targetSet.has(String(a.id))).sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
+      const approvedIds = new Set();
+      const failed = [];
+      for (const item of ordered) {
+        if (item.action === 'insert') {
+          const prep = prepareStaticInsert(voters, item.payload || {}, []);
+          if (prep.error) { failed.push({ id: item.id, error: prep.error }); continue; }
+          voters.push(prep.voter);
+          approvedIds.add(item.id);
+        } else if (item.action === 'update') {
+          const prep = prepareStaticUpdate(voters, item.targetId, item.payload || {}, [], item.id);
+          if (prep.error) { failed.push({ id: item.id, error: prep.error }); continue; }
+          voters[prep.idx] = prep.voter;
+          approvedIds.add(item.id);
+        } else if (item.action === 'delete') {
+          const idx = voters.findIndex((v) => String(v.id) === String(item.targetId));
+          if (idx === -1) { approvedIds.add(item.id); continue; }
+          voters.splice(idx, 1);
+          approvedIds.add(item.id);
+        }
+      }
+      if (approvedIds.size > 0) {
+        voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
+        await saveStaticVoters(voters);
+        pending = pending.filter((a) => !approvedIds.has(a.id));
+        await saveStaticApprovals(pending);
+      }
+      return jsonResponse({ success: approvedIds.size > 0, approvedCount: approvedIds.size, failed, remainingPending: pending.length, message: `${approvedIds.size} अनुरोध सफलतापूर्वक Approve होकर डेटाबेस में लागू हो गए!` });
+    }
+
+    if (p === '/api/approvals/reject' && method === 'POST') {
+      const { ids = [], rejectAll = false } = JSON.parse((init && init.body) || '{}');
+      let pending = (await ensureStaticApprovalsLoaded()).slice();
+      const targetSet = rejectAll ? new Set(pending.map((a) => a.id)) : new Set((ids || []).map(String));
+      const before = pending.length;
+      pending = pending.filter((a) => !targetSet.has(String(a.id)));
+      await saveStaticApprovals(pending);
+      return jsonResponse({ success: true, rejectedCount: before - pending.length, remainingPending: pending.length, message: `${before - pending.length} अनुरोध रद्द कर दिए गए।` });
     }
 
     if (p === '/api/voters/all' && method === 'GET') {

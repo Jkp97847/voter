@@ -593,6 +593,8 @@ app.get('/api/stats', (req, res) => {
     return !hasSno || !hasEpic || !digitHouse;
   }).length;
 
+  const pendingApprovals = readApprovals().length;
+
   res.json({
     total: voters.length,
     male,
@@ -608,6 +610,7 @@ app.get('/api/stats', (req, res) => {
     alive,
     dead,
     unallotted,
+    pendingApprovals,
     sections
   });
 });
@@ -750,170 +753,357 @@ app.get('/api/voters/:id', (req, res) => {
   res.json(voter);
 });
 
-// Add new voter
-app.post('/api/voters', (req, res) => {
-  const voters = readVoters();
-  const newId = `voter_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+const PENDING_FILE = path.join(__dirname, 'data', 'pending_approvals.json');
 
-  // S.No is Optional (null allowed) or Unique positive integer if provided
-  const parsedSno = parseOptionalSno(req.body.sno);
+function readApprovals() {
+  try {
+    if (!fs.existsSync(PENDING_FILE)) return [];
+    const data = fs.readFileSync(PENDING_FILE, 'utf-8');
+    const parsed = JSON.parse(data || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('Error reading pending_approvals.json:', err);
+    return [];
+  }
+}
+
+function writeApprovals(list) {
+  try {
+    fs.writeFileSync(PENDING_FILE, JSON.stringify(list, null, 2), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('Error writing pending_approvals.json:', err);
+    return false;
+  }
+}
+
+function findVoterIndex(voters, id) {
+  const sId = String(id || '');
+  return voters.findIndex(v =>
+    String(v.id) === sId ||
+    (v.sno !== null && v.sno !== undefined && String(v.sno) === sId) ||
+    (v.epic && String(v.epic).toLowerCase() === sId.toLowerCase())
+  );
+}
+
+function prepareInsertVoter(voters, body, pendingList = []) {
+  const parsedSno = parseOptionalSno(body.sno);
   if (!parsedSno.valid) {
-    return res.status(400).json({ error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' });
+    return { error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।', status: 400 };
   }
   const reqSno = parsedSno.value;
   if (reqSno !== null) {
     const existingSno = voters.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno);
     if (existingSno) {
-      return res.status(400).json({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।` });
+      return { error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।`, status: 400 };
+    }
+    const pendSno = pendingList.find(a => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.sno !== null && a.payload.sno !== undefined && parseInt(a.payload.sno, 10) === reqSno);
+    if (pendSno) {
+      return { error: `मतदाता क्रमांक ${reqSno} पहले से Approval Queue में पेंडिंग है।`, status: 400 };
     }
   }
 
-  // EPIC is Optional: Can be null/empty, or Unique if provided
-  const cleanEpic = req.body.epic ? String(req.body.epic).replace(/\s+/g, '').toUpperCase() : null;
+  const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
   if (cleanEpic) {
     const dupEpic = voters.find(v => v.epic && v.epic.trim().toUpperCase() === cleanEpic);
     if (dupEpic) {
-      return res.status(400).json({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno} (${dupEpic.nameHindi || ''}) पर दर्ज है।` });
+      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।`, status: 400 };
+    }
+    const pendEpic = pendingList.find(a => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic);
+    if (pendEpic) {
+      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से Approval Queue में पेंडिंग है।`, status: 400 };
     }
   }
 
-  const cleanDob = formatDobIfYearOnly(req.body.dob);
-  let age = req.body.age !== undefined && req.body.age !== null && req.body.age !== '' ? parseInt(req.body.age) : null;
+  const cleanDob = formatDobIfYearOnly(body.dob);
+  let age = body.age !== undefined && body.age !== null && body.age !== '' ? parseInt(body.age) : null;
   if (!age && cleanDob) {
     const calc = calculateAgeFromDob(cleanDob);
     if (calc !== null) age = calc;
   }
 
-  const cleanMobile1 = req.body.mobile1 ? String(req.body.mobile1).replace(/\D/g, '').slice(0, 10) : null;
-  const cleanMobile2 = req.body.mobile2 ? String(req.body.mobile2).replace(/\D/g, '').slice(0, 10) : null;
-  const cleanAadhar = req.body.aadharNo ? String(req.body.aadharNo).replace(/\D/g, '').slice(0, 12) : null;
-
   const newVoter = {
-    id: newId,
+    id: body.id || `voter_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
     sno: reqSno,
     epic: cleanEpic || null,
-    houseNo: req.body.houseNo || '',
-    photo: req.body.photo || '',
-    doc1: req.body.doc1 || null,
-    doc2: req.body.doc2 || null,
+    houseNo: body.houseNo || '',
+    photo: body.photo || '',
+    doc1: body.doc1 || null,
+    doc2: body.doc2 || null,
+    mobile1: body.mobile1 ? String(body.mobile1).replace(/\D/g, '').slice(0, 10) || null : null,
+    mobile2: body.mobile2 ? String(body.mobile2).replace(/\D/g, '').slice(0, 10) || null : null,
+    nameHindi: body.nameHindi || '',
+    nameEnglish: body.nameEnglish ? body.nameEnglish.trim().toUpperCase() : null,
+    dob: cleanDob || null,
+    age,
+    gender: body.gender || 'पुरुष',
+    fatherHindi: body.fatherHindi || null,
+    fatherEnglish: body.fatherEnglish ? body.fatherEnglish.trim().toUpperCase() : null,
+    motherHindi: body.motherHindi || null,
+    motherEnglish: body.motherEnglish ? body.motherEnglish.trim().toUpperCase() : null,
+    husbandHindi: body.husbandHindi || null,
+    husbandEnglish: body.husbandEnglish ? body.husbandEnglish.trim().toUpperCase() : null,
+    husbandEpic: body.husbandEpic ? body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null,
+    anubhagNameAddress: body.anubhagNameAddress || '',
+    aadharNo: body.aadharNo ? String(body.aadharNo).replace(/\D/g, '').slice(0, 12) || null : null,
+    voterStatus: body.voterStatus || 'जीवित',
+    disability: body.disability || 'No',
+    disabilityType: body.disabilityType || null,
+    disabilityPercent: body.disabilityPercent || null
+  };
+  return { voter: newVoter };
+}
+
+function prepareUpdateVoter(voters, id, body, pendingList = [], excludeApprovalId = null) {
+  const index = findVoterIndex(voters, id);
+  if (index === -1) return { error: 'Voter not found', status: 404 };
+  const existing = voters[index];
+
+  let updatedSno = existing.sno !== undefined ? existing.sno : null;
+  if (body.sno !== undefined) {
+    const parsedSno = parseOptionalSno(body.sno);
+    if (!parsedSno.valid) return { error: 'अमान्य मतदाता क्रमांक (S.No.)।', status: 400 };
+    if (parsedSno.value !== null) {
+      const dupSno = voters.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === parsedSno.value && String(v.id) !== String(existing.id));
+      if (dupSno) return { error: `मतदाता क्रमांक ${parsedSno.value} पहले से मौजूद है (${dupSno.nameHindi || ''})।`, status: 400 };
+      const pendSno = pendingList.find(a => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.sno !== null && a.payload.sno !== undefined && parseInt(a.payload.sno, 10) === parsedSno.value);
+      if (pendSno) return { error: `मतदाता क्रमांक ${parsedSno.value} किसी अन्य पेंडिंग Approval में दर्ज है।`, status: 400 };
+    }
+    updatedSno = parsedSno.value;
+  }
+
+  let updatedEpic = existing.epic || null;
+  if (body.epic !== undefined) {
+    const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
+    if (cleanEpic) {
+      const dupEpic = voters.find(v => v.epic && v.epic.trim().toUpperCase() === cleanEpic && String(v.id) !== String(existing.id));
+      if (dupEpic) return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।`, status: 400 };
+      const pendEpic = pendingList.find(a => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic);
+      if (pendEpic) return { error: `यह EPIC नंबर (${cleanEpic}) किसी अन्य पेंडिंग Approval में दर्ज है।`, status: 400 };
+    }
+    updatedEpic = cleanEpic;
+  }
+
+  const cleanDob = body.dob !== undefined ? formatDobIfYearOnly(body.dob) : existing.dob;
+  let age = body.age !== undefined && body.age !== null && body.age !== '' ? parseInt(body.age) : existing.age;
+  if (cleanDob && (!body.age || isNaN(parseInt(body.age)))) {
+    const calc = calculateAgeFromDob(cleanDob);
+    if (calc !== null) age = calc;
+  }
+
+  const cleanMobile1 = body.mobile1 !== undefined ? (body.mobile1 ? String(body.mobile1).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile1;
+  const cleanMobile2 = body.mobile2 !== undefined ? (body.mobile2 ? String(body.mobile2).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile2;
+  const cleanAadhar = body.aadharNo !== undefined ? (body.aadharNo ? String(body.aadharNo).replace(/\D/g, '').slice(0, 12) : null) : existing.aadharNo;
+
+  const updated = {
+    ...existing,
+    ...body,
+    sno: updatedSno,
+    epic: updatedEpic,
+    dob: cleanDob !== undefined ? (cleanDob || null) : existing.dob,
+    nameEnglish: body.nameEnglish !== undefined ? (body.nameEnglish ? body.nameEnglish.trim().toUpperCase() : null) : existing.nameEnglish,
+    fatherEnglish: body.fatherEnglish !== undefined ? (body.fatherEnglish ? body.fatherEnglish.trim().toUpperCase() : null) : existing.fatherEnglish,
+    motherEnglish: body.motherEnglish !== undefined ? (body.motherEnglish ? body.motherEnglish.trim().toUpperCase() : null) : existing.motherEnglish,
+    husbandEnglish: body.husbandEnglish !== undefined ? (body.husbandEnglish ? body.husbandEnglish.trim().toUpperCase() : null) : existing.husbandEnglish,
     mobile1: cleanMobile1 || null,
     mobile2: cleanMobile2 || null,
-    nameHindi: req.body.nameHindi || '',
-    nameEnglish: req.body.nameEnglish ? req.body.nameEnglish.trim().toUpperCase() : null,
-    dob: cleanDob || null,
-    age: age,
-    gender: req.body.gender || 'पुरुष',
-    fatherHindi: req.body.fatherHindi || null,
-    fatherEnglish: req.body.fatherEnglish ? req.body.fatherEnglish.trim().toUpperCase() : null,
-    motherHindi: req.body.motherHindi || null,
-    motherEnglish: req.body.motherEnglish ? req.body.motherEnglish.trim().toUpperCase() : null,
-    husbandHindi: req.body.husbandHindi || null,
-    husbandEnglish: req.body.husbandEnglish ? req.body.husbandEnglish.trim().toUpperCase() : null,
-    husbandEpic: req.body.husbandEpic ? req.body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null,
-    anubhagNameAddress: req.body.anubhagNameAddress || '',
     aadharNo: cleanAadhar || null,
-    voterStatus: req.body.voterStatus || 'जीवित',
-    disability: req.body.disability || 'No',
-    disabilityType: req.body.disabilityType || null,
-    disabilityPercent: req.body.disabilityPercent || null
+    doc1: body.doc1 !== undefined ? (body.doc1 || null) : (existing.doc1 || null),
+    doc2: body.doc2 !== undefined ? (body.doc2 || null) : (existing.doc2 || null),
+    age,
+    voterStatus: body.voterStatus !== undefined ? body.voterStatus : (existing.voterStatus || 'जीवित'),
+    husbandEpic: body.husbandEpic !== undefined ? (body.husbandEpic ? body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null) : existing.husbandEpic,
+    disability: body.disability || existing.disability || 'No'
   };
+  return { index, existing, voter: updated };
+}
 
-  if (newVoter.epic) ensureVoterFilesByEpic(newVoter);
-  voters.push(newVoter);
+function computeChangedFields(beforeObj, afterObj) {
+  const fields = [
+    ['sno', 'S.No.'], ['epic', 'EPIC ID'], ['houseNo', 'मकान नं.'], ['voterStatus', 'Status'],
+    ['nameHindi', 'नाम (HI)'], ['nameEnglish', 'Name (EN)'], ['dob', 'DOB'], ['age', 'Age'],
+    ['gender', 'Gender'], ['mobile1', 'Mob 1'], ['mobile2', 'Mob 2'], ['aadharNo', 'Aadhaar'],
+    ['fatherHindi', 'पिता (HI)'], ['fatherEnglish', 'Father (EN)'],
+    ['motherHindi', 'माता (HI)'], ['motherEnglish', 'Mother (EN)'],
+    ['husbandHindi', 'पति (HI)'], ['husbandEnglish', 'Husband (EN)'],
+    ['anubhagNameAddress', 'अनुभाग'], ['photo', 'Photo'], ['doc1', 'Document 1'], ['doc2', 'Document 2'],
+    ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %']
+  ];
+  const diffs = [];
+  for (const [k, label] of fields) {
+    const o = beforeObj && beforeObj[k] !== undefined && beforeObj[k] !== null ? String(beforeObj[k]) : '';
+    const n = afterObj && afterObj[k] !== undefined && afterObj[k] !== null ? String(afterObj[k]) : '';
+    if (o !== n) diffs.push({ field: k, label, oldVal: o || '-', newVal: n || '-' });
+  }
+  return diffs;
+}
+
+// ============================================================
+// APPROVAL QUEUE ENDPOINTS (INSERT / UPDATE / DELETE APPROVAL)
+// ============================================================
+app.get('/api/approvals', (req, res) => {
+  const list = readApprovals().sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
+  res.json({
+    total: list.length,
+    counts: {
+      insert: list.filter(a => a.action === 'insert').length,
+      update: list.filter(a => a.action === 'update').length,
+      delete: list.filter(a => a.action === 'delete').length
+    },
+    approvals: list
+  });
+});
+
+app.post('/api/approvals', (req, res) => {
+  const { action, targetId = null, payload = {} } = req.body || {};
+  if (!['insert', 'update', 'delete'].includes(action)) {
+    return res.status(400).json({ error: 'Invalid approval action' });
+  }
+  const voters = readVoters();
+  const pending = readApprovals();
+  const approvalId = `appr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  let item = null;
+  if (action === 'insert') {
+    const prep = prepareInsertVoter(voters, payload, pending);
+    if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+    item = {
+      id: approvalId,
+      action: 'insert',
+      targetId: prep.voter.id,
+      requestedAt: new Date().toISOString(),
+      beforeData: null,
+      payload: prep.voter,
+      changedFields: []
+    };
+  } else if (action === 'update') {
+    const prep = prepareUpdateVoter(voters, targetId, payload, pending);
+    if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+    const diffs = computeChangedFields(prep.existing, prep.voter);
+    item = {
+      id: approvalId,
+      action: 'update',
+      targetId: prep.existing.id,
+      requestedAt: new Date().toISOString(),
+      beforeData: prep.existing,
+      payload: prep.voter,
+      changedFields: diffs
+    };
+  } else if (action === 'delete') {
+    const idx = findVoterIndex(voters, targetId);
+    if (idx === -1) return res.status(404).json({ error: 'Voter not found' });
+    const existing = voters[idx];
+    item = {
+      id: approvalId,
+      action: 'delete',
+      targetId: existing.id,
+      requestedAt: new Date().toISOString(),
+      beforeData: existing,
+      payload: null,
+      changedFields: []
+    };
+  }
+
+  pending.push(item);
+  writeApprovals(pending);
+  res.status(201).json({
+    success: true,
+    queued: true,
+    approval: item,
+    pendingCount: pending.length,
+    message: 'अनुरोध Approval Tab में भेज दिया गया है! स्वीकृत (Approve) होते ही डेटाबेस में लागू हो जाएगा।'
+  });
+});
+
+app.post('/api/approvals/approve', (req, res) => {
+  const { ids = [], approveAll = false } = req.body || {};
+  let pending = readApprovals();
+  const targetSet = approveAll ? new Set(pending.map(a => a.id)) : new Set((ids || []).map(String));
+  if (targetSet.size === 0) {
+    return res.status(400).json({ error: 'कृपया कम से कम एक अनुरोध चुनें।' });
+  }
+
+  // Apply in chronological order so sequential operations stay consistent
+  const ordered = pending.filter(a => targetSet.has(String(a.id))).sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
+  let voters = readVoters();
+  const approvedIds = new Set();
+  const failed = [];
+
+  for (const item of ordered) {
+    if (item.action === 'insert') {
+      const prep = prepareInsertVoter(voters, item.payload || {}, []);
+      if (prep.error) { failed.push({ id: item.id, error: prep.error }); continue; }
+      if (prep.voter.epic) ensureVoterFilesByEpic(prep.voter);
+      voters.push(prep.voter);
+      approvedIds.add(item.id);
+    } else if (item.action === 'update') {
+      const prep = prepareUpdateVoter(voters, item.targetId, item.payload || {}, [], item.id);
+      if (prep.error) { failed.push({ id: item.id, error: prep.error }); continue; }
+      if (prep.voter.epic) ensureVoterFilesByEpic(prep.voter);
+      voters[prep.index] = prep.voter;
+      approvedIds.add(item.id);
+    } else if (item.action === 'delete') {
+      const idx = findVoterIndex(voters, item.targetId);
+      if (idx === -1) { failed.push({ id: item.id, error: 'Voter not found (already deleted)' }); approvedIds.add(item.id); continue; }
+      voters.splice(idx, 1);
+      approvedIds.add(item.id);
+    }
+  }
+
+  if (approvedIds.size > 0) {
+    sortVotersList(voters, 'sno', 'asc');
+    writeVoters(voters);
+    pending = pending.filter(a => !approvedIds.has(a.id));
+    writeApprovals(pending);
+  }
+
+  res.json({
+    success: approvedIds.size > 0,
+    approvedCount: approvedIds.size,
+    failed,
+    remainingPending: pending.length,
+    message: `${approvedIds.size} अनुरोध सफलतापूर्वक Approve होकर डेटाबेस में लागू हो गए!`
+  });
+});
+
+app.post('/api/approvals/reject', (req, res) => {
+  const { ids = [], rejectAll = false } = req.body || {};
+  let pending = readApprovals();
+  const targetSet = rejectAll ? new Set(pending.map(a => a.id)) : new Set((ids || []).map(String));
+  const beforeLen = pending.length;
+  pending = pending.filter(a => !targetSet.has(String(a.id)));
+  writeApprovals(pending);
+  const removed = beforeLen - pending.length;
+  res.json({
+    success: true,
+    rejectedCount: removed,
+    remainingPending: pending.length,
+    message: `${removed} अनुरोध रद्द (Reject) कर दिए गए।`
+  });
+});
+
+// Add new voter
+app.post('/api/voters', (req, res) => {
+  const voters = readVoters();
+  const prep = prepareInsertVoter(voters, req.body || {});
+  if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+  if (prep.voter.epic) ensureVoterFilesByEpic(prep.voter);
+  voters.push(prep.voter);
   sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);
-  res.status(201).json({ success: true, voter: newVoter });
+  res.status(201).json({ success: true, voter: prep.voter });
 });
 
 // Update voter
 app.put('/api/voters/:id', (req, res) => {
   const voters = readVoters();
-  const id = req.params.id;
-  const index = voters.findIndex(v =>
-    String(v.id) === id ||
-    (v.sno !== null && v.sno !== undefined && String(v.sno) === id) ||
-    (v.epic && String(v.epic).toLowerCase() === id.toLowerCase())
-  );
-
-  if (index === -1) {
-    return res.status(404).json({ error: 'Voter not found' });
-  }
-
-  const existing = voters[index];
-
-  // S.No check if provided (null/empty allowed, unique if non-null)
-  let updatedSno = existing.sno !== undefined ? existing.sno : null;
-  if (req.body.sno !== undefined) {
-    const parsedSno = parseOptionalSno(req.body.sno);
-    if (!parsedSno.valid) {
-      return res.status(400).json({ error: 'अमान्य मतदाता क्रमांक (S.No.)।' });
-    }
-    if (parsedSno.value !== null) {
-      const dupSno = voters.find(v =>
-        v.sno !== null && v.sno !== undefined &&
-        parseInt(v.sno, 10) === parsedSno.value &&
-        String(v.id) !== String(existing.id)
-      );
-      if (dupSno) {
-        return res.status(400).json({ error: `मतदाता क्रमांक ${parsedSno.value} पहले से मौजूद है (${dupSno.nameHindi || ''})।` });
-      }
-    }
-    updatedSno = parsedSno.value;
-  }
-
-  // EPIC check if provided (null/empty allowed, unique if non-empty)
-  let updatedEpic = existing.epic || null;
-  if (req.body.epic !== undefined) {
-    const cleanEpic = req.body.epic ? String(req.body.epic).replace(/\s+/g, '').toUpperCase() : null;
-    if (cleanEpic) {
-      const dupEpic = voters.find(v =>
-        v.epic && v.epic.trim().toUpperCase() === cleanEpic &&
-        String(v.id) !== String(existing.id)
-      );
-      if (dupEpic) {
-        return res.status(400).json({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।` });
-      }
-    }
-    updatedEpic = cleanEpic;
-  }
-
-  const cleanDob = req.body.dob !== undefined ? formatDobIfYearOnly(req.body.dob) : existing.dob;
-  let age = req.body.age !== undefined && req.body.age !== null && req.body.age !== '' ? parseInt(req.body.age) : existing.age;
-  if (cleanDob && (!req.body.age || isNaN(parseInt(req.body.age)))) {
-    const calc = calculateAgeFromDob(cleanDob);
-    if (calc !== null) age = calc;
-  }
-
-  const cleanMobile1 = req.body.mobile1 !== undefined ? (req.body.mobile1 ? String(req.body.mobile1).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile1;
-  const cleanMobile2 = req.body.mobile2 !== undefined ? (req.body.mobile2 ? String(req.body.mobile2).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile2;
-  const cleanAadhar = req.body.aadharNo !== undefined ? (req.body.aadharNo ? String(req.body.aadharNo).replace(/\D/g, '').slice(0, 12) : null) : existing.aadharNo;
-
-  const updated = {
-    ...existing,
-    ...req.body,
-    sno: updatedSno,
-    epic: updatedEpic,
-    dob: cleanDob !== undefined ? (cleanDob || null) : existing.dob,
-    nameEnglish: req.body.nameEnglish !== undefined ? (req.body.nameEnglish ? req.body.nameEnglish.trim().toUpperCase() : null) : existing.nameEnglish,
-    fatherEnglish: req.body.fatherEnglish !== undefined ? (req.body.fatherEnglish ? req.body.fatherEnglish.trim().toUpperCase() : null) : existing.fatherEnglish,
-    motherEnglish: req.body.motherEnglish !== undefined ? (req.body.motherEnglish ? req.body.motherEnglish.trim().toUpperCase() : null) : existing.motherEnglish,
-    husbandEnglish: req.body.husbandEnglish !== undefined ? (req.body.husbandEnglish ? req.body.husbandEnglish.trim().toUpperCase() : null) : existing.husbandEnglish,
-    mobile1: cleanMobile1 || null,
-    mobile2: cleanMobile2 || null,
-    aadharNo: cleanAadhar || null,
-    doc1: req.body.doc1 !== undefined ? (req.body.doc1 || null) : (existing.doc1 || null),
-    doc2: req.body.doc2 !== undefined ? (req.body.doc2 || null) : (existing.doc2 || null),
-    age: age,
-    voterStatus: req.body.voterStatus !== undefined ? req.body.voterStatus : (existing.voterStatus || 'जीवित'),
-    husbandEpic: req.body.husbandEpic !== undefined ? (req.body.husbandEpic ? req.body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null) : existing.husbandEpic,
-    disability: req.body.disability || existing.disability || 'No'
-  };
-
-  if (updated.epic) ensureVoterFilesByEpic(updated);
-  voters[index] = updated;
+  const prep = prepareUpdateVoter(voters, req.params.id, req.body || {});
+  if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+  if (prep.voter.epic) ensureVoterFilesByEpic(prep.voter);
+  voters[prep.index] = prep.voter;
   sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);
-  res.json({ success: true, voter: updated });
+  res.json({ success: true, voter: prep.voter });
 });
 
 // Delete voter

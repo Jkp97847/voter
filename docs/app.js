@@ -612,6 +612,8 @@ async function fetchStats() {
     if (navUnallottedBadge) navUnallottedBadge.textContent = unallottedCount.toLocaleString('en-IN');
     const topNavUnallottedBadge = document.getElementById('nav-unallotted-badge');
     if (topNavUnallottedBadge) topNavUnallottedBadge.textContent = unallottedCount.toLocaleString('en-IN');
+    const approvalBadge = document.getElementById('nav-approval-badge');
+    if (approvalBadge) approvalBadge.textContent = (data.pendingApprovals || 0).toLocaleString('en-IN');
 
     // Populate anubhag filter if options not present
     if (data.sections && data.sections.length > 0) {
@@ -2000,20 +2002,37 @@ async function handleFormSubmit(event) {
   };
 
   try {
-    let res;
-    if (formMode === 'edit' && id) {
-      res = await fetch(`/api/voters/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    } else {
-      res = await fetch('/api/voters', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    }
+    const isEdit = (formMode === 'edit' && id);
+    const confirmed = await askActionConfirmation({
+      title: isEdit ? 'संशोधन की पुष्टि करें (Confirm Update)' : 'नया मतदाता जोड़ने की पुष्टि करें (Confirm Insert)',
+      headerBg: isEdit ? 'linear-gradient(135deg, #1d4ed8, #0284c7)' : 'linear-gradient(135deg, #15803d, #16a34a)',
+      okText: isEdit ? 'हाँ, Update Approval में भेजें' : 'हाँ, Insert Approval में भेजें',
+      okBtnClass: isEdit ? 'btn btn-primary' : 'btn btn-success',
+      bodyHtml: `
+        <div style="font-weight:700; margin-bottom:8px;">
+          ${isEdit ? 'क्या आप इस मतदाता के संशोधन (Update) को Approval Queue में भेजना चाहते हैं?' : 'क्या आप इस नए मतदाता (Insert) को Approval Queue में भेजना चाहते हैं?'}
+        </div>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:13px;">
+          <div><b>S.No.:</b> ${escapeHtml(payload.sno || 'Pending (Null)')} &nbsp;|&nbsp; <b>EPIC:</b> ${escapeHtml(payload.epic || 'Pending (Null)')}</div>
+          <div><b>नाम:</b> ${escapeHtml(payload.nameHindi || '-')} (${escapeHtml(payload.nameEnglish || '-')})</div>
+          <div><b>मकान नं.:</b> ${escapeHtml(payload.houseNo || '-')} &nbsp;|&nbsp; <b>DOB:</b> ${escapeHtml(payload.dob || '-')}</div>
+        </div>
+        <div style="font-size:12px; color:#475569; margin-top:8px;">
+          <i class="fa-solid fa-circle-info"></i> Approval Tab में Approve करते ही यह डेटाबेस में ${isEdit ? 'अपडेट' : 'शामिल'} हो जाएगा।
+        </div>
+      `
+    });
+    if (!confirmed) return;
+
+    const res = await fetch('/api/approvals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: isEdit ? 'update' : 'insert',
+        targetId: isEdit ? id : null,
+        payload
+      })
+    });
 
     if (!res.ok) {
       const errData = await res.json();
@@ -2021,13 +2040,13 @@ async function handleFormSubmit(event) {
     }
 
     closeFormModal();
-    allVotersListCache = null;
-    fetchStats();
-    fetchVoters();
-    if (document.getElementById('view-unallotted')?.classList.contains('active')) {
-      initUnallottedPage();
+    await fetchStats();
+    if (document.getElementById('view-approval')?.classList.contains('active')) {
+      initApprovalPage();
     }
-    alert(formMode === 'edit' ? 'मतदाता विवरण सफलतापूर्वक अपडेट किया गया!' : 'नया मतदाता सफलतापूर्वक जोड़ा गया!');
+    alert(isEdit
+      ? '✅ संशोधन (Update) अनुरोध Approval Tab में भेज दिया गया है! Approve करते ही डेटाबेस में अपडेट होगा।'
+      : '✅ नया मतदाता (Insert) अनुरोध Approval Tab में भेज दिया गया है! Approve करते ही डेटाबेस में जुड़ेगा।');
   } catch (err) {
     alert('सुरक्षित करने में त्रुटि: ' + err.message);
   } finally {
@@ -2589,24 +2608,37 @@ function closeDeleteModal() {
   document.getElementById('deleteModal').style.display = 'none';
 }
 
+function proceedToDeleteSecondConfirm() {
+  const info = document.getElementById('deleteVoterInfo')?.textContent || '';
+  document.getElementById('deleteModal').style.display = 'none';
+  const step2Info = document.getElementById('deleteConfirm2Info');
+  if (step2Info) step2Info.textContent = info;
+  const modal2 = document.getElementById('deleteConfirm2Modal');
+  if (modal2) modal2.style.display = 'flex';
+}
+
+function closeDeleteSecondConfirm() {
+  const modal2 = document.getElementById('deleteConfirm2Modal');
+  if (modal2) modal2.style.display = 'none';
+}
+
 async function confirmDelete() {
   const id = document.getElementById('deleteVoterId').value;
   try {
-    const res = await fetch(`/api/voters/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
+    const res = await fetch('/api/approvals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', targetId: id })
     });
-    if (!res.ok) throw new Error('Delete failed');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Delete request failed');
+    closeDeleteSecondConfirm();
     closeDeleteModal();
-    allVotersListCache = null;
-    fetchStats();
-    fetchVoters();
-    if (document.getElementById('view-unallotted')?.classList.contains('active')) initUnallottedPage();
-    if (document.getElementById('view-pwd')?.classList.contains('active')) fetchPwDVoters();
-    if (document.getElementById('view-age')?.classList.contains('active')) applyCustomAgeFilter();
-    if (document.getElementById('view-housewise')?.classList.contains('active')) renderHouseWiseList();
-    if (document.getElementById('view-houseprint')?.classList.contains('active')) initHousePrintPage();
-    if (document.getElementById('view-sprint')?.classList.contains('active')) initSprintPage();
-    alert('मतदाता सफलतापूर्वक हटा दिया गया।');
+    await fetchStats();
+    if (document.getElementById('view-approval')?.classList.contains('active')) {
+      initApprovalPage();
+    }
+    alert('✅ हटाने (Delete) का अनुरोध 2nd Confirmation के बाद Approval Tab में भेज दिया गया है! Approve करते ही डेटाबेस से हटेगा।');
   } catch (err) {
     alert('हटाने में त्रुटि: ' + err.message);
   }
@@ -2693,7 +2725,7 @@ function toggleZoomMode() {
 // MULTI-TAB CONTROLLER (All, HousePrint, Sprint, QuickUpdate, Reports Hub)
 // ============================================================
 
-const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'sprint', 'verification', 'pwd', 'age', 'unallotted', 'quickupdate', 'stats'];
+const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'sprint', 'verification', 'pwd', 'age', 'unallotted', 'approval', 'quickupdate', 'stats'];
 const REPORT_SUBTABS = ['reports', 'age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification'];
 let lastReportSubTab = 'age';
 
@@ -2764,6 +2796,8 @@ function switchMainTab(tab) {
     initAgeFilter();
   } else if (tab === 'unallotted') {
     initUnallottedPage();
+  } else if (tab === 'approval') {
+    initApprovalPage();
   } else if (tab === 'quickupdate') {
     setTimeout(() => {
       const qIn = document.getElementById('quickSearchInput');
@@ -3521,35 +3555,42 @@ async function allotUnallottedVoter(id) {
     const payload = { sno: parsedSno.value, epic: cleanEpic };
     if (cleanHouse !== undefined) payload.houseNo = cleanHouse;
 
-    const res = await fetch(`/api/voters/${encodeURIComponent(id)}`, {
-      method: 'PUT',
+    const confirmed = await askActionConfirmation({
+      title: 'संशोधन की पुष्टि करें (Confirm Update)',
+      headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
+      okText: 'हाँ, Approval में भेजें',
+      okBtnClass: 'btn btn-primary',
+      bodyHtml: `
+        <div style="font-weight:700; margin-bottom:8px;">क्या आप इस अपडेट को Approval Queue में भेजना चाहते हैं?</div>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:13px;">
+          <div><b>मकान नं.:</b> ${escapeHtml(cleanHouse || '-')} &nbsp;|&nbsp; <b>S.No.:</b> ${escapeHtml(parsedSno.value || 'Pending')} &nbsp;|&nbsp; <b>EPIC:</b> ${escapeHtml(cleanEpic || 'Pending')}</div>
+        </div>
+      `
+    });
+    if (!confirmed) return;
+
+    const res = await fetch('/api/approvals', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ action: 'update', targetId: id, payload })
     });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error || 'Update failed');
     }
 
-    const v = data.voter;
-    const fullyComplete = hasVoterSno(v) && hasVoterEpic(v) && hasDigitHouseStart(v.houseNo);
     const toast = document.getElementById('unallottedToast');
     if (toast) {
       toast.style.display = 'block';
-      toast.style.background = '#dcfce7';
-      toast.style.color = '#166534';
-      toast.style.border = '1px solid #86efac';
-      toast.innerHTML = fullyComplete
-        ? `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> पूर्ण रूप से अपडेट हो गया (मकान: <b>${escapeHtml(v.houseNo)}</b>, S.No.: <b>${v.sno}</b>, EPIC: <b>${escapeHtml(v.epic)}</b>) — सूची से हटा दिया गया!`
-        : `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> अपडेट हो गया (मकान: <b>${escapeHtml(v.houseNo || '-')}</b>, S.No.: <b>${v.sno || 'Pending'}</b>, EPIC: <b>${escapeHtml(v.epic || 'Pending')}</b>)।`;
+      toast.style.background = '#eff6ff';
+      toast.style.color = '#1e3a8a';
+      toast.style.border = '1px solid #93c5fd';
+      toast.innerHTML = `<i class="fa-solid fa-clipboard-check"></i> बदलाव Approval Queue में भेजा गया! <b>Approval</b> टैब में जाकर Approve करें।`;
       clearTimeout(window._unallottedToastTimer);
       window._unallottedToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4500);
     }
 
-    allVotersListCache = null;
     await fetchStats();
-    fetchVoters();
-    await initUnallottedPage();
   } catch (err) {
     alert('आवंटन सुरक्षित करने में त्रुटि: ' + err.message);
   }
@@ -3853,103 +3894,16 @@ let isQuickAutoSaving = false;
 
 function triggerQuickAutoSave() {
   if (!currentQuickVoter) return;
-  clearTimeout(quickAutoSaveTimer);
-  quickAutoSaveTimer = setTimeout(() => {
-    executeQuickAutoSave();
-  }, 100);
+  const toast = document.getElementById('quickStatusToast');
+  if (toast) {
+    toast.innerHTML = `<span style="color:#d97706; font-weight:700;"><i class="fa-solid fa-pen"></i> बदलाव तैयार — Confirmation के लिए 'तुरंत सुरक्षित करें' दबाएं</span>`;
+    toast.style.display = 'block';
+  }
 }
 
 async function executeQuickAutoSave() {
-  if (!currentQuickVoter || isQuickAutoSaving) return;
-  const idEl = document.getElementById('quick-id');
-  if (!idEl || !idEl.value) return;
-  const id = idEl.value;
-
-  const snoInput = document.getElementById('quick-sno');
-  const parsedSno = parseOptionalSnoInput(snoInput);
-  if (!parsedSno.valid) return; // Do not auto-save invalid S.No
-  const snoVal = parsedSno.value;
-
-  const epicVal = document.getElementById('quick-epic') ? document.getElementById('quick-epic').value.trim().toUpperCase() : '';
-  const payload = {
-    sno: snoVal,
-    epic: epicVal || null, // Optional: null or unique
-    houseNo: document.getElementById('quick-houseNo') ? document.getElementById('quick-houseNo').value.trim() : '',
-    nameHindi: document.getElementById('quick-nameHindi') ? document.getElementById('quick-nameHindi').value.trim() : '',
-    nameEnglish: document.getElementById('quick-nameEnglish') ? (document.getElementById('quick-nameEnglish').value.trim().toUpperCase() || null) : null,
-    age: parseInt(document.getElementById('quick-age') ? document.getElementById('quick-age').value : '') || (calculateAgeFromDob(formatDobValue(document.getElementById('quick-dob') ? document.getElementById('quick-dob').value.trim() : '', true)) || null),
-    gender: document.getElementById('quick-gender') ? document.getElementById('quick-gender').value : 'पुरुष',
-    voterStatus: document.getElementById('quick-voterStatus') ? document.getElementById('quick-voterStatus').value : 'जीवित',
-    dob: formatDobValue(document.getElementById('quick-dob') ? document.getElementById('quick-dob').value.trim() : '', true) || null,
-    mobile1: document.getElementById('quick-mobile1') ? (document.getElementById('quick-mobile1').value.replace(/\D/g, '').slice(0, 10) || null) : null,
-    mobile2: document.getElementById('quick-mobile2') ? (document.getElementById('quick-mobile2').value.replace(/\D/g, '').slice(0, 10) || null) : null,
-    aadharNo: document.getElementById('quick-aadharNo') ? (document.getElementById('quick-aadharNo').value.replace(/\D/g, '').slice(0, 12) || null) : null,
-    photo: document.getElementById('quick-photo') ? (document.getElementById('quick-photo').value || currentQuickVoter.photo) : currentQuickVoter.photo,
-    doc1: document.getElementById('quick-doc1') ? (document.getElementById('quick-doc1').value || null) : null,
-    doc2: document.getElementById('quick-doc2') ? (document.getElementById('quick-doc2').value || null) : null,
-    fatherHindi: document.getElementById('quick-fatherHindi') ? (document.getElementById('quick-fatherHindi').value.trim() || null) : null,
-    fatherEnglish: document.getElementById('quick-fatherEnglish') ? (document.getElementById('quick-fatherEnglish').value.trim().toUpperCase() || null) : null,
-    motherHindi: document.getElementById('quick-motherHindi') ? (document.getElementById('quick-motherHindi').value.trim() || null) : null,
-    motherEnglish: document.getElementById('quick-motherEnglish') ? (document.getElementById('quick-motherEnglish').value.trim().toUpperCase() || null) : null,
-    husbandHindi: document.getElementById('quick-husbandHindi') ? (document.getElementById('quick-husbandHindi').value.trim() || null) : null,
-    husbandEnglish: document.getElementById('quick-husbandEnglish') ? (document.getElementById('quick-husbandEnglish').value.trim().toUpperCase() || null) : null,
-    anubhagNameAddress: document.getElementById('quick-anubhagNameAddress') ? document.getElementById('quick-anubhagNameAddress').value.trim() : '',
-    disability: document.getElementById('quick-disability') ? document.getElementById('quick-disability').value : 'No',
-    disabilityType: document.getElementById('quick-disabilityType') ? (document.getElementById('quick-disabilityType').value.trim() || null) : null,
-    disabilityPercent: document.getElementById('quick-disabilityPercent') ? (document.getElementById('quick-disabilityPercent').value.trim() || null) : null
-  };
-
-  isQuickAutoSaving = true;
-  try {
-    const res = await fetch(`/api/voters/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      const data = await res.json();
-      currentQuickVoter = data.voter;
-      allVotersListCache = null;
-
-      // In-place update for currentVoters list
-      if (Array.isArray(currentVoters)) {
-        const idx = currentVoters.findIndex(v => v.id == id || v.sno == payload.sno);
-        if (idx !== -1) currentVoters[idx] = data.voter;
-      }
-
-      // Live update header strip without resetting active input focus!
-      const qbSno = document.getElementById('quick-badge-sno');
-      if (qbSno) qbSno.textContent = data.voter.sno || '-';
-      const qbEpic = document.getElementById('quick-badge-epic');
-      if (qbEpic) qbEpic.textContent = data.voter.epic || '-';
-      const qbHouse = document.getElementById('quick-badge-house');
-      if (qbHouse) qbHouse.textContent = `मकान: ${data.voter.houseNo || '-'}`;
-      const qhName = document.getElementById('quick-header-name');
-      if (qhName) qhName.textContent = data.voter.nameHindi || data.voter.nameEnglish || 'मतदाता';
-
-      // Live update status styling
-      if (payload.voterStatus) updateQuickStatusStyling(payload.voterStatus);
-
-      // Show sleek non-intrusive auto-save badge/toast
-      const toast = document.getElementById('quickStatusToast');
-      if (toast) {
-        toast.innerHTML = `<span style="color:#16a34a; font-weight:700;"><i class="fa-solid fa-circle-check"></i> क्र.सं. ${payload.sno} (${payload.nameHindi || ''}) - Tab दबाने पर स्वतः सुरक्षित!</span>`;
-        toast.style.display = 'block';
-        clearTimeout(window._quickToastTimer);
-        window._quickToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 3000);
-      }
-      const headerAutoSave = document.getElementById('quickAutoSaveBadge');
-      if (headerAutoSave) {
-        headerAutoSave.style.display = 'inline-flex';
-        clearTimeout(window._headerAutoSaveTimer);
-        window._headerAutoSaveTimer = setTimeout(() => { headerAutoSave.style.display = 'none'; }, 2500);
-      }
-    }
-  } catch (e) {
-    console.error('Auto-save on Tab error:', e);
-  } finally {
-    isQuickAutoSaving = false;
-  }
+  // Auto-save disabled when confirmation + Approval workflow is active; use saveQuickUpdate()
+  triggerQuickAutoSave();
 }
 
 function setupQuickAutoSave() {
@@ -4034,25 +3988,34 @@ async function saveQuickUpdate() {
   };
 
   try {
-    const res = await fetch(`/api/voters/${id}`, {
-      method: 'PUT',
+    const confirmed = await askActionConfirmation({
+      title: 'त्वरित संशोधन की पुष्टि करें (Confirm Update)',
+      headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
+      okText: 'हाँ, Approval में भेजें',
+      okBtnClass: 'btn btn-primary',
+      bodyHtml: `
+        <div style="font-weight:700; margin-bottom:8px;">क्या आप <b>${escapeHtml(payload.nameHindi || payload.nameEnglish || '')}</b> के बदलावों को Approval Queue में भेजना चाहते हैं?</div>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:13px;">
+          <b>S.No.:</b> ${escapeHtml(payload.sno || '-')} &nbsp;|&nbsp; <b>EPIC:</b> ${escapeHtml(payload.epic || '-')} &nbsp;|&nbsp; <b>मकान:</b> ${escapeHtml(payload.houseNo || '-')}
+        </div>
+      `
+    });
+    if (!confirmed) return;
+
+    const res = await fetch('/api/approvals', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ action: 'update', targetId: id, payload })
     });
     if (res.ok) {
-      const data = await res.json();
-      currentQuickVoter = data.voter;
-      loadVoterIntoQuickForm(data.voter);
-
-      allVotersListCache = null;
-      fetchVoters();
-
+      await fetchStats();
       const toast = document.getElementById('quickStatusToast');
       if (toast) {
-        toast.innerHTML = `<span style="color:#16a34a;"><i class="fa-solid fa-circle-check"></i> क्र.सं. ${payload.sno || '-'} (${payload.nameHindi}) का विवरण सुरक्षित हो गया!</span>`;
+        toast.innerHTML = `<span style="color:#1e3a8a;"><i class="fa-solid fa-clipboard-check"></i> क्र.सं. ${payload.sno || '-'} (${escapeHtml(payload.nameHindi)}) Approval Tab में भेजा गया! Approve होते ही सेव होगा।</span>`;
         toast.style.display = 'block';
-        setTimeout(() => { toast.style.display = 'none'; }, 4000);
+        setTimeout(() => { toast.style.display = 'none'; }, 4500);
       }
+      alert('✅ संशोधन अनुरोध Approval Tab में भेज दिया गया है! Approve करते ही डेटाबेस में अपडेट होगा।');
     } else {
       const err = await res.json();
       alert('अपडेट करने में समस्या आई: ' + (err.error || 'Server Error'));
@@ -5242,27 +5205,27 @@ async function verifSaveVoter(e) {
   };
 
   try {
-    const res = await fetch(`/api/voters/${id}`, {
-      method: 'PUT',
+    const confirmed = await askActionConfirmation({
+      title: 'सत्यापन संशोधन पुष्टि (Confirm Update)',
+      headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
+      okText: 'हाँ, Approval में भेजें',
+      okBtnClass: 'btn btn-primary',
+      bodyHtml: `<div style="font-weight:700;">क्या आप <b>क्र.सं. ${escapeHtml(payload.sno || '-')} (${escapeHtml(payload.nameHindi)})</b> के बदलावों को Approval Tab में भेजना चाहते हैं?</div>`
+    });
+    if (!confirmed) return false;
+
+    const res = await fetch('/api/approvals', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ action: 'update', targetId: id, payload })
     });
     if (res.ok) {
-      const data = await res.json();
-      Object.assign(currentVerifVoter, data.voter);
-      allVotersListCache = null;
-      const vhEl = document.getElementById('verifDispHouse');
-      if (vhEl) vhEl.textContent = `मकान: ${payload.houseNo || '-'}`;
-      const veEl = document.getElementById('verifDispEpic');
-      if (veEl) veEl.textContent = `EPIC: ${payload.epic || '-'}`;
-      const vnEl = document.getElementById('verifDispNameHindi');
-      if (vnEl) vnEl.textContent = payload.nameHindi || '-';
-      const vneEl = document.getElementById('verifDispNameEng');
-      if (vneEl) vneEl.textContent = payload.nameEnglish ? `(${payload.nameEnglish})` : '';
-      alert(`क्र.सं. ${payload.sno} (${payload.nameHindi}) का विवरण सफलतापूर्वक सुरक्षित हो गया!`);
+      await fetchStats();
+      alert(`✅ क्र.सं. ${payload.sno || '-'} (${payload.nameHindi}) का Update अनुरोध Approval Tab में भेज दिया गया है!`);
       return true;
     } else {
-      alert('अपडेट सुरक्षित करने में समस्या आई।');
+      const err = await res.json();
+      alert('अपडेट सुरक्षित करने में समस्या आई: ' + (err.error || ''));
       return false;
     }
   } catch (err) {
@@ -5483,5 +5446,288 @@ async function importBackupBundle() {
     setBackupProgress(`❌ रीस्टोर त्रुटि: ${escapeHtml(err.message)}`, true);
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+// ============================================================
+// CONFIRMATION DIALOG & APPROVAL QUEUE CONTROLLER
+// ============================================================
+let pendingConfirmResolve = null;
+
+function askActionConfirmation({ title, bodyHtml, okText = 'हाँ, Confirm करें', okBtnClass = 'btn btn-success', headerBg = 'linear-gradient(135deg, #1e3a8a, #0284c7)' }) {
+  const modal = document.getElementById('actionConfirmModal');
+  if (!modal) {
+    return Promise.resolve(window.confirm(title || 'Confirm action?'));
+  }
+  const hdr = document.getElementById('actionConfirmHeader');
+  if (hdr) hdr.style.background = headerBg;
+  const ttl = document.getElementById('actionConfirmTitle');
+  if (ttl) ttl.innerHTML = `<i class="fa-solid fa-circle-question"></i> ${escapeHtml(title)}`;
+  const body = document.getElementById('actionConfirmBody');
+  if (body) body.innerHTML = bodyHtml || '';
+  const okBtn = document.getElementById('actionConfirmOkBtn');
+  if (okBtn) {
+    okBtn.className = okBtnClass;
+    okBtn.innerHTML = `<i class="fa-solid fa-check"></i> ${escapeHtml(okText)}`;
+  }
+  modal.style.display = 'flex';
+  return new Promise((resolve) => {
+    pendingConfirmResolve = resolve;
+  });
+}
+
+function resolveActionConfirm(result) {
+  const modal = document.getElementById('actionConfirmModal');
+  if (modal) modal.style.display = 'none';
+  if (typeof pendingConfirmResolve === 'function') {
+    const fn = pendingConfirmResolve;
+    pendingConfirmResolve = null;
+    fn(Boolean(result));
+  }
+}
+
+let approvalAllItems = [];
+let approvalFilterMode = 'all';
+
+async function initApprovalPage() {
+  const tbody = document.getElementById('approvalTableBody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px;"><i class="fa-solid fa-spinner fa-spin"></i> Approval अनुरोध लोड हो रहे हैं...</td></tr>';
+  }
+  try {
+    const res = await fetch('/api/approvals');
+    const data = await res.json();
+    approvalAllItems = data.approvals || [];
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('approval-cnt-all', approvalAllItems.length);
+    setTxt('approval-all-cnt', approvalAllItems.length);
+    setTxt('approval-cnt-insert', data.counts?.insert || 0);
+    setTxt('approval-cnt-update', data.counts?.update || 0);
+    setTxt('approval-cnt-delete', data.counts?.delete || 0);
+    const topBadge = document.getElementById('nav-approval-badge');
+    if (topBadge) topBadge.textContent = approvalAllItems.length.toLocaleString('en-IN');
+    renderApprovalTable();
+  } catch (err) {
+    console.error('Approval load error:', err);
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#dc2626;">लोड करने में त्रुटि।</td></tr>';
+  }
+}
+
+function setApprovalFilter(mode) {
+  approvalFilterMode = mode;
+  ['all', 'insert', 'update', 'delete'].forEach((m) => {
+    const btn = document.getElementById(`approval-filter-${m}`);
+    if (btn) btn.className = `btn btn-sm approval-filter-btn ${m === mode ? 'btn-warning active' : 'btn-secondary'}`;
+  });
+  renderApprovalTable();
+}
+
+function renderApprovalTable() {
+  const tbody = document.getElementById('approvalTableBody');
+  if (!tbody) return;
+  const selectAll = document.getElementById('approvalSelectAll');
+  if (selectAll) selectAll.checked = false;
+
+  let list = approvalFilterMode === 'all' ? approvalAllItems : approvalAllItems.filter(a => a.action === approvalFilterMode);
+  const q = (document.getElementById('approvalSearchInput')?.value || '').trim().toLowerCase();
+  if (q) {
+    list = list.filter(a => {
+      const ref = a.payload || a.beforeData || {};
+      return (
+        String(ref.nameHindi || '').toLowerCase().includes(q) ||
+        String(ref.nameEnglish || '').toLowerCase().includes(q) ||
+        String(ref.epic || '').toLowerCase().includes(q) ||
+        String(ref.sno || '').includes(q) ||
+        String(ref.houseNo || '').toLowerCase().includes(q) ||
+        String(a.action || '').includes(q)
+      );
+    });
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align:center; padding:40px; color:#16a34a; font-weight:700;">
+          <i class="fa-solid fa-circle-check" style="font-size:28px; display:block; margin-bottom:8px;"></i>
+          कोई भी Insert / Update / Delete अनुरोध पेंडिंग नहीं है! (0 Pending)
+        </td>
+      </tr>
+    `;
+    updateApprovalSelectedCount();
+    return;
+  }
+
+  tbody.innerHTML = list.map((a, idx) => {
+    const ref = a.payload || a.beforeData || {};
+    const safeId = escapeHtml(a.id);
+    const photoSrc = getVoterPhotoUrl(ref);
+    const actionBadge = a.action === 'insert'
+      ? '<span class="badge" style="background:#dcfce7; color:#166534; border:1px solid #86efac; font-weight:800;">🟢 INSERT</span>'
+      : (a.action === 'update'
+        ? '<span class="badge" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; font-weight:800;">🔵 UPDATE</span>'
+        : '<span class="badge" style="background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:800;">🔴 DELETE</span>');
+
+    let diffHtml = '';
+    if (a.action === 'insert') {
+      diffHtml = `<div style="font-size:12px; color:#166534; font-weight:700;">नया मतदाता जोड़ना — DOB: ${escapeHtml(ref.dob || '-')}, Mob: ${escapeHtml(ref.mobile1 || '-')}</div>`;
+    } else if (a.action === 'delete') {
+      diffHtml = `<div style="font-size:12px; color:#991b1b; font-weight:700;">डेटाबेस से हटाने का अनुरोध (2x Confirmed)</div>`;
+    } else {
+      const diffs = a.changedFields || [];
+      diffHtml = diffs.length === 0
+        ? '<span style="color:#64748b; font-size:12px;">कोई फ़ील्ड परिवर्तन नहीं</span>'
+        : diffs.map(d => `<div style="font-size:11.5px; margin-bottom:2px;"><b>${escapeHtml(d.label)}:</b> <span style="color:#dc2626; text-decoration:line-through;">${escapeHtml(String(d.oldVal).slice(0, 40))}</span> → <span style="color:#166534; font-weight:700;">${escapeHtml(String(d.newVal).slice(0, 40))}</span></div>`).join('');
+    }
+
+    const reqTime = a.requestedAt ? new Date(a.requestedAt).toLocaleString('en-IN') : '-';
+
+    return `
+      <tr>
+        <td style="text-align:center;">
+          <input type="checkbox" class="approval-row-cb" value="${safeId}" onchange="updateApprovalSelectedCount()" style="width:16px; height:16px; cursor:pointer;">
+        </td>
+        <td style="text-align:center; font-weight:700;">${idx + 1}</td>
+        <td style="text-align:center;">${actionBadge}</td>
+        <td style="text-align:center;"><img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;"></td>
+        <td>
+          <div style="font-weight:800; color:#0f172a;">${escapeHtml(ref.nameHindi || '-')} <span style="font-weight:600; color:#475569; font-size:11.5px;">(${escapeHtml(ref.nameEnglish || '-')})</span></div>
+          <div style="font-size:12px; color:#1e3a8a; margin-top:2px;">
+            <b>S.No.:</b> ${escapeHtml(ref.sno || 'Null')} &bull; <b>EPIC:</b> <span style="font-family:monospace;">${escapeHtml(ref.epic || 'Null')}</span> &bull; <b>मकान:</b> ${escapeHtml(ref.houseNo || '-')}
+          </div>
+        </td>
+        <td style="max-width:340px;">${diffHtml}</td>
+        <td style="font-size:11.5px; color:#475569; white-space:nowrap;">${escapeHtml(reqTime)}</td>
+        <td class="no-print" style="white-space:nowrap;">
+          <div class="action-btns">
+            <button type="button" class="btn btn-success btn-sm" onclick="approveSingleItem('${safeId}')" style="font-weight:700;" title="Approve कर डेटाबेस में लागू करें">
+              <i class="fa-solid fa-check"></i> Approve
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="rejectSingleItem('${safeId}')" style="font-weight:700;" title="रद्द करें">
+              <i class="fa-solid fa-xmark"></i> Reject
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+  updateApprovalSelectedCount();
+}
+
+function toggleAllApprovalCheckboxes(checked) {
+  document.querySelectorAll('.approval-row-cb').forEach(cb => { cb.checked = checked; });
+  updateApprovalSelectedCount();
+}
+
+function updateApprovalSelectedCount() {
+  const checked = document.querySelectorAll('.approval-row-cb:checked').length;
+  const el = document.getElementById('approval-selected-cnt');
+  if (el) el.textContent = checked;
+}
+
+function getSelectedApprovalIds() {
+  return Array.from(document.querySelectorAll('.approval-row-cb:checked')).map(cb => cb.value);
+}
+
+async function approveSingleItem(id) {
+  const confirmed = await askActionConfirmation({
+    title: 'Approve करने की पुष्टि करें',
+    headerBg: 'linear-gradient(135deg, #15803d, #16a34a)',
+    okText: 'हाँ, Approve करें',
+    okBtnClass: 'btn btn-success',
+    bodyHtml: '<div style="font-weight:700;">क्या आप इस अनुरोध को <b>Approve</b> करके डेटाबेस में लागू करना चाहते हैं?</div>'
+  });
+  if (!confirmed) return;
+  await executeApproveRequest([id], false);
+}
+
+async function approveSelectedItems(approveAll = false) {
+  const ids = approveAll ? approvalAllItems.map(a => a.id) : getSelectedApprovalIds();
+  if (ids.length === 0) {
+    alert('⚠️ कृपया Approve करने के लिए कम से कम एक आइटम चुनें (या "सभी Approve करें" चुनें)।');
+    return;
+  }
+  const confirmed = await askActionConfirmation({
+    title: `Multiple Approve पुष्टि (${ids.length} अनुरोध)`,
+    headerBg: 'linear-gradient(135deg, #15803d, #16a34a)',
+    okText: `हाँ, ${ids.length} Approve करें`,
+    okBtnClass: 'btn btn-success',
+    bodyHtml: `<div style="font-weight:700;">क्या आप चुने गए <b>${ids.length}</b> Insert/Update/Delete अनुरोधों को एक साथ <b>Approve</b> करके डेटाबेस में लागू करना चाहते हैं?</div>`
+  });
+  if (!confirmed) return;
+  await executeApproveRequest(ids, approveAll);
+}
+
+async function executeApproveRequest(ids, approveAll) {
+  try {
+    const res = await fetch('/api/approvals/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, approveAll })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Approve failed');
+
+    allVotersListCache = null;
+    await fetchStats();
+    fetchVoters();
+    await initApprovalPage();
+    if (document.getElementById('view-unallotted')?.classList.contains('active')) initUnallottedPage();
+
+    const toast = document.getElementById('approvalToast');
+    if (toast) {
+      toast.style.display = 'block';
+      toast.style.background = '#dcfce7';
+      toast.style.color = '#166534';
+      toast.style.border = '1px solid #86efac';
+      toast.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${escapeHtml(data.message || 'Approved!')}${data.failed?.length ? ` (${data.failed.length} विफल: ${escapeHtml(data.failed[0].error)})` : ''}`;
+      setTimeout(() => { toast.style.display = 'none'; }, 5000);
+    }
+  } catch (err) {
+    alert('Approve त्रुटि: ' + err.message);
+  }
+}
+
+async function rejectSingleItem(id) {
+  const confirmed = await askActionConfirmation({
+    title: 'अनुरोध रद्द (Reject) करें?',
+    headerBg: '#991b1b',
+    okText: 'हाँ, Reject करें',
+    okBtnClass: 'btn btn-danger',
+    bodyHtml: '<div style="font-weight:700;">क्या आप इस पेंडिंग अनुरोध को रद्द (Reject) करना चाहते हैं? (डेटाबेस में कोई बदलाव नहीं होगा)</div>'
+  });
+  if (!confirmed) return;
+  await executeRejectRequest([id]);
+}
+
+async function rejectSelectedItems() {
+  const ids = getSelectedApprovalIds();
+  if (ids.length === 0) {
+    alert('⚠️ कृपया Reject करने के लिए कम से कम एक आइटम चुनें।');
+    return;
+  }
+  const confirmed = await askActionConfirmation({
+    title: `${ids.length} अनुरोध Reject करें?`,
+    headerBg: '#991b1b',
+    okText: `हाँ, ${ids.length} Reject करें`,
+    okBtnClass: 'btn btn-danger',
+    bodyHtml: `<div style="font-weight:700;">क्या आप चुने गए <b>${ids.length}</b> पेंडिंग अनुरोधों को Reject करना चाहते हैं?</div>`
+  });
+  if (!confirmed) return;
+  await executeRejectRequest(ids);
+}
+
+async function executeRejectRequest(ids) {
+  try {
+    const res = await fetch('/api/approvals/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Reject failed');
+    await fetchStats();
+    await initApprovalPage();
+  } catch (err) {
+    alert('Reject त्रुटि: ' + err.message);
   }
 }
