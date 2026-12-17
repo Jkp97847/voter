@@ -10398,9 +10398,10 @@
     "disabilityType": null,
     "disabilityPercent": null,
     "mobile1": "7772412410",
-    "mobile2": null,
+    "mobile2": "7976972422",
     "age": 24,
-    "voterStatus": "जीवित"
+    "voterStatus": "जीवित",
+    "photoType": "color"
   },
   {
     "id": "voter_344",
@@ -14426,11 +14427,11 @@
     "disabilityType": null,
     "disabilityPercent": null,
     "mobile1": "6376698454",
-    "mobile2": null,
+    "mobile2": "9351983071",
     "age": 22,
     "sirImage": "WhatsApp Image 2026-11-22 at 2.16.39 PM.jpeg",
     "voterStatus": "जीवित",
-    "photoType": "bw"
+    "photoType": "color"
   },
   {
     "id": "voter_475",

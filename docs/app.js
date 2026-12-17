@@ -18,7 +18,7 @@ let formMode = 'add'; // 'add' or 'edit'
 let currentSlipModalView = 'epic'; // 'epic' | 'slip'
 let currentSlipVoter = null;
 
-const PHOTO_CACHE_BUST = 'vpic2';
+const PHOTO_CACHE_BUST = 'vpic3';
 const OFFLINE_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="88" height="108" viewBox="0 0 88 108">' +
     '<rect width="88" height="108" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>' +
