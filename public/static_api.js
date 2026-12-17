@@ -154,6 +154,68 @@
     return yr >= 1900 && yr <= cur ? cur - yr : null;
   }
 
+  function deduplicateStaticVoters(existingList, incomingList, mode = 'merge') {
+    const result = [];
+    const byEpic = new Map();
+    const bySno = new Map();
+    const byId = new Map();
+    let mergedDuplicates = 0;
+    const duplicateWarnings = [];
+
+    const reg = (v, idx) => {
+      if (v.id) byId.set(String(v.id), idx);
+      if (v.epic) byEpic.set(String(v.epic).replace(/\s+/g, '').toUpperCase(), idx);
+      if (v.sno !== null && v.sno !== undefined && String(v.sno).trim() !== '') {
+        const n = parseInt(v.sno, 10);
+        if (Number.isInteger(n) && n >= 1) bySno.set(n, idx);
+      }
+    };
+
+    const addOrMerge = (raw, isIncoming) => {
+      if (!raw || typeof raw !== 'object') return;
+      const cleanEpic = raw.epic ? String(raw.epic).replace(/\s+/g, '').toUpperCase() : null;
+      const hasS = raw.sno !== undefined && raw.sno !== null && String(raw.sno).trim() !== '';
+      const nSno = hasS ? Number(String(raw.sno).trim()) : null;
+      const cleanSno = (nSno !== null && Number.isInteger(nSno) && nSno >= 1) ? nSno : null;
+      const cleanId = raw.id ? String(raw.id) : null;
+      const norm = { ...raw, id: cleanId || `voter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, sno: cleanSno, epic: cleanEpic };
+
+      const idxE = cleanEpic && byEpic.has(cleanEpic) ? byEpic.get(cleanEpic) : -1;
+      const idxS = cleanSno !== null && bySno.has(cleanSno) ? bySno.get(cleanSno) : -1;
+      const idxI = cleanId && byId.has(cleanId) ? byId.get(cleanId) : -1;
+      if (idxE !== -1 && idxS !== -1 && idxE !== idxS) {
+        mergedDuplicates++;
+        duplicateWarnings.push(`डुप्लीकेट टकराव रोका गया: EPIC ${cleanEpic} व S.No. ${cleanSno} सिंगल एंट्री में मर्ज।`);
+      }
+      const matchIdx = idxE !== -1 ? idxE : (idxS !== -1 ? idxS : idxI);
+      if (matchIdx !== -1) {
+        if (isIncoming) mergedDuplicates++;
+        const ex = result[matchIdx];
+        const merged = { ...ex };
+        for (const [k, v] of Object.entries(norm)) {
+          if (k === 'id' && ex.id) continue;
+          if (v !== undefined && v !== null && String(v).trim() !== '') merged[k] = v;
+        }
+        if (merged.epic && byEpic.has(String(merged.epic).toUpperCase()) && byEpic.get(String(merged.epic).toUpperCase()) !== matchIdx) {
+          merged.epic = ex.epic || null;
+        }
+        if (merged.sno !== null && merged.sno !== undefined && bySno.has(parseInt(merged.sno, 10)) && bySno.get(parseInt(merged.sno, 10)) !== matchIdx) {
+          merged.sno = ex.sno !== undefined ? ex.sno : null;
+        }
+        result[matchIdx] = merged;
+        reg(merged, matchIdx);
+      } else {
+        const idx = result.length;
+        result.push(norm);
+        reg(norm, idx);
+      }
+    };
+
+    if (mode === 'merge' && Array.isArray(existingList)) existingList.forEach(v => addOrMerge(v, false));
+    (incomingList || []).forEach(v => addOrMerge(v, true));
+    return { voters: result, mergedDuplicates, duplicateWarnings };
+  }
+
   function hasDigitHouseStart(houseNo) {
     const s = String(houseNo || '').trim().replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d));
     return /^\d/.test(s);
@@ -648,6 +710,8 @@
 
     if (p === '/api/backup/export' && method === 'GET') {
       const includePhotos = u.searchParams.get('includePhotos') !== '0';
+      const dedupExp = deduplicateStaticVoters([], voters, 'replace');
+      const exportList = filterAndSortVoters(dedupExp.voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
       const files = {};
       const blobToDataUrl = (blob) => new Promise((res) => {
         const r = new FileReader();
@@ -655,7 +719,7 @@
         r.onerror = () => res(null);
         r.readAsDataURL(blob);
       });
-      for (const v of voters) {
+      for (const v of exportList) {
         for (const prop of (includePhotos ? ['photo', 'doc1', 'doc2'] : ['doc1', 'doc2'])) {
           const val = v[prop];
           if (!val || typeof val !== 'string') continue;
@@ -677,9 +741,10 @@
         version: '2.0',
         exportedAt: new Date().toISOString(),
         includePhotos,
-        voterCount: voters.length,
+        voterCount: exportList.length,
+        deduplicatedCount: dedupExp.mergedDuplicates,
         fileCount: Object.keys(files).length,
-        voters,
+        voters: exportList,
         files
       };
       return jsonResponse(bundle);
@@ -696,11 +761,8 @@
           v[prop] = filesMap[val];
         }
       };
-      let finalVoters = body.mode === 'merge' ? (() => {
-        const m = new Map(voters.map((x) => [String(x.id), x]));
-        incomingVoters.forEach((iv) => { if (iv && iv.id) m.set(String(iv.id), iv); });
-        return Array.from(m.values());
-      })() : incomingVoters.slice();
+      const dedupImp = deduplicateStaticVoters(voters, incomingVoters, body.mode === 'merge' ? 'merge' : 'replace');
+      let finalVoters = dedupImp.voters;
       finalVoters.forEach((v) => {
         attachDataUrl(v, 'photo');
         attachDataUrl(v, 'doc1');
@@ -712,7 +774,9 @@
         success: true,
         restoredVoters: finalVoters.length,
         restoredFiles: Object.keys(filesMap).length,
-        message: `${finalVoters.length} मतदाता (Static Browser Storage में) रीस्टोर किए गए!`
+        mergedDuplicates: dedupImp.mergedDuplicates,
+        duplicateWarnings: dedupImp.duplicateWarnings,
+        message: `${finalVoters.length} मतदाता (सिंगल एंट्री) रीस्टोर हुए!${dedupImp.mergedDuplicates > 0 ? ` (${dedupImp.mergedDuplicates} डुप्लीकेट मर्ज किए गए)` : ''}`
       });
     }
 

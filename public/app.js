@@ -231,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDobAgeAutoCalculation();
   initUppercaseAndDigitsBindings();
   setupQuickAutoSave();
+  initLiveDuplicateChecks();
 
   // Multi-device focus sync: Invalidate list cache and refresh stats whenever window/tab is focused
   window.addEventListener('focus', () => {
@@ -2003,6 +2004,17 @@ async function handleFormSubmit(event) {
 
   try {
     const isEdit = (formMode === 'edit' && id);
+    const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: payload.sno, epic: payload.epic, excludeId: isEdit ? id : '' });
+    if (snoDup) {
+      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! S.No. ${payload.sno} पहले से "${snoDup.nameHindi || snoDup.nameEnglish || ''}" (EPIC: ${snoDup.epic || '-'}) पर दर्ज है। कृपया अलग S.No. दर्ज करें या खाली छोड़ें।`);
+      document.getElementById('form-sno')?.focus();
+      return;
+    }
+    if (epicDup) {
+      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! EPIC ID "${payload.epic}" पहले से क्र.सं. ${epicDup.sno || 'Null'} ("${epicDup.nameHindi || epicDup.nameEnglish || ''}") पर दर्ज है। कृपया अलग EPIC ID दर्ज करें या खाली छोड़ें।`);
+      document.getElementById('form-epic')?.focus();
+      return;
+    }
     const confirmed = await askActionConfirmation({
       title: isEdit ? 'संशोधन की पुष्टि करें (Confirm Update)' : 'नया मतदाता जोड़ने की पुष्टि करें (Confirm Insert)',
       headerBg: isEdit ? 'linear-gradient(135deg, #1d4ed8, #0284c7)' : 'linear-gradient(135deg, #15803d, #16a34a)',
@@ -3512,10 +3524,12 @@ function renderUnallottedTable() {
           <input type="text" id="unallotted-house-${safeId}" value="${escapeHtml(v.houseNo || '')}" placeholder="मकान नं. (अंक)" style="width:92px; padding:5px 7px; border-radius:5px; font-weight:800; ${houseStyle}">
         </td>
         <td>
-          <input type="number" min="1" id="unallotted-sno-${safeId}" value="${snoMissing ? '' : escapeHtml(v.sno)}" placeholder="S.No." style="width:84px; padding:5px 7px; border-radius:5px; font-weight:800; ${snoStyle}">
+          <input type="number" min="1" id="unallotted-sno-${safeId}" value="${snoMissing ? '' : escapeHtml(v.sno)}" placeholder="S.No." oninput="checkUnallottedRowDup('${safeId}')" style="width:84px; padding:5px 7px; border-radius:5px; font-weight:800; ${snoStyle}">
+          <div id="unallotted-sno-warn-${safeId}" style="font-size:10px; color:#dc2626; font-weight:700;"></div>
         </td>
         <td>
-          <input type="text" id="unallotted-epic-${safeId}" value="${epicMissing ? '' : escapeHtml(v.epic)}" placeholder="EPIC ID" oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" style="width:128px; padding:5px 7px; border-radius:5px; font-family:monospace; font-weight:800; ${epicStyle}">
+          <input type="text" id="unallotted-epic-${safeId}" value="${epicMissing ? '' : escapeHtml(v.epic)}" placeholder="EPIC ID" oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase(); checkUnallottedRowDup('${safeId}')" style="width:128px; padding:5px 7px; border-radius:5px; font-family:monospace; font-weight:800; ${epicStyle}">
+          <div id="unallotted-epic-warn-${safeId}" style="font-size:10px; color:#dc2626; font-weight:700;"></div>
         </td>
         <td class="no-print" style="white-space:nowrap;">
           <div class="action-btns">
@@ -3535,6 +3549,16 @@ function renderUnallottedTable() {
   }).join('');
 }
 
+async function checkUnallottedRowDup(id) {
+  const snoEl = document.getElementById(`unallotted-sno-${id}`);
+  const epicEl = document.getElementById(`unallotted-epic-${id}`);
+  const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: snoEl?.value, epic: epicEl?.value, excludeId: id });
+  const sw = document.getElementById(`unallotted-sno-warn-${id}`);
+  if (sw) sw.textContent = snoDup ? `⚠️ Dup: ${snoDup.nameHindi || snoDup.sno}` : '';
+  const ew = document.getElementById(`unallotted-epic-warn-${id}`);
+  if (ew) ew.textContent = epicDup ? `⚠️ Dup: S.No.${epicDup.sno || 'Null'}` : '';
+}
+
 async function allotUnallottedVoter(id) {
   const snoEl = document.getElementById(`unallotted-sno-${id}`);
   const epicEl = document.getElementById(`unallotted-epic-${id}`);
@@ -3550,6 +3574,18 @@ async function allotUnallottedVoter(id) {
 
   const cleanEpic = (epicEl.value || '').replace(/\s+/g, '').toUpperCase() || null;
   const cleanHouse = houseEl ? houseEl.value.trim() : undefined;
+
+  const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: parsedSno.value, epic: cleanEpic, excludeId: id });
+  if (snoDup) {
+    alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! S.No. ${parsedSno.value} पहले से "${snoDup.nameHindi || snoDup.nameEnglish || ''}" पर दर्ज है।`);
+    snoEl.focus();
+    return;
+  }
+  if (epicDup) {
+    alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! EPIC ID "${cleanEpic}" पहले से क्र.सं. ${epicDup.sno || 'Null'} ("${epicDup.nameHindi || ''}") पर दर्ज है।`);
+    epicEl.focus();
+    return;
+  }
 
   try {
     const payload = { sno: parsedSno.value, epic: cleanEpic };
@@ -3988,6 +4024,17 @@ async function saveQuickUpdate() {
   };
 
   try {
+    const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: payload.sno, epic: payload.epic, excludeId: id });
+    if (snoDup) {
+      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! S.No. ${payload.sno} पहले से "${snoDup.nameHindi || ''}" पर दर्ज है।`);
+      document.getElementById('quick-sno')?.focus();
+      return;
+    }
+    if (epicDup) {
+      alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! EPIC ID "${payload.epic}" पहले से क्र.सं. ${epicDup.sno || 'Null'} ("${epicDup.nameHindi || ''}") पर दर्ज है।`);
+      document.getElementById('quick-epic')?.focus();
+      return;
+    }
     const confirmed = await askActionConfirmation({
       title: 'त्वरित संशोधन की पुष्टि करें (Confirm Update)',
       headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
@@ -5389,24 +5436,49 @@ async function previewBackupFile(input) {
     const votersArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.voters) ? parsed.voters : null);
     if (!votersArr) throw new Error('अमान्य बैकअप JSON फ़ाइल');
 
+    // Preview Backup & Check for Duplicates (Single Entry Guarantee)
     const filesObj = (!Array.isArray(parsed) && parsed.files && typeof parsed.files === 'object') ? parsed.files : {};
     const fileKeys = Object.keys(filesObj);
     const photoCnt = votersArr.filter(v => Boolean(v.photo)).length;
     const doc1Cnt = votersArr.filter(v => Boolean(v.doc1)).length;
     const doc2Cnt = votersArr.filter(v => Boolean(v.doc2)).length;
 
+    const seenInFileSno = new Set();
+    const seenInFileEpic = new Set();
+    let inFileDups = 0;
+    votersArr.forEach(v => {
+      const ep = v.epic ? String(v.epic).replace(/\s+/g, '').toUpperCase() : null;
+      const sn = (v.sno !== null && v.sno !== undefined && String(v.sno).trim() !== '') ? parseInt(v.sno, 10) : null;
+      if ((ep && seenInFileEpic.has(ep)) || (sn && seenInFileSno.has(sn))) inFileDups++;
+      if (ep) seenInFileEpic.add(ep);
+      if (sn) seenInFileSno.add(sn);
+    });
+
+    const curList = await loadAllVotersForList();
+    const curSnos = new Set(curList.filter(v => v.sno !== null && v.sno !== undefined && String(v.sno).trim() !== '').map(v => parseInt(v.sno, 10)));
+    const curEpics = new Set(curList.filter(v => v.epic).map(v => String(v.epic).replace(/\s+/g, '').toUpperCase()));
+    let overlapCount = 0;
+    votersArr.forEach(v => {
+      const ep = v.epic ? String(v.epic).replace(/\s+/g, '').toUpperCase() : null;
+      const sn = (v.sno !== null && v.sno !== undefined && String(v.sno).trim() !== '') ? parseInt(v.sno, 10) : null;
+      if ((ep && curEpics.has(ep)) || (sn && curSnos.has(sn))) overlapCount++;
+    });
+
     parsedBackupPayload = { voters: votersArr, files: filesObj };
     if (prev) {
       prev.style.display = 'block';
       prev.innerHTML = `
         <b>फ़ाइल जाँच सफल:</b><br>
-        &bull; कुल मतदाता: <b>${votersArr.length}</b><br>
+        &bull; फ़ाइल में कुल रिकॉर्ड: <b>${votersArr.length}</b> (फ़ाइल के भीतर डुप्लीकेट: <b>${inFileDups}</b>)<br>
+        &bull; मौजूदा डेटाबेस से मैच होने वाले रिकॉर्ड: <b>${overlapCount}</b> (Merge करने पर सिंगल एंट्री रहेगी — डुप्लीकेट नहीं बनेगा)<br>
         &bull; एम्बेडेड फ़ाइलें (Photos/Docs): <b>${fileKeys.length}</b><br>
         &bull; रिकॉर्ड्स: Photo (<b>${photoCnt}</b>), Document 1 (<b>${doc1Cnt}</b>), Document 2 (<b>${doc2Cnt}</b>)
       `;
     }
     if (btn) btn.disabled = false;
-    setBackupProgress('✅ बैकअप रीस्टोर के लिए तैयार है। नीचे "बैकअप रीस्टोर करें" बटन दबाएं।');
+    setBackupProgress(inFileDups > 0
+      ? `⚠️ फ़ाइल में ${inFileDups} डुप्लीकेट S.No./EPIC पाए गए — रीस्टोर/मर्ज करने पर सभी को सिंगल एंट्री में बदला जाएगा।`
+      : '✅ बैकअप रीस्टोर के लिए तैयार है। कोई डुप्लीकेट टकराव नहीं।');
   } catch (err) {
     if (prev) prev.style.display = 'none';
     setBackupProgress(`❌ फ़ाइल पढ़ने में त्रुटि: ${escapeHtml(err.message)}`, true);
@@ -5419,7 +5491,7 @@ async function importBackupBundle() {
   const mode = modeEl ? modeEl.value : 'replace';
   const btn = document.getElementById('btnImportBackup');
   if (btn) btn.disabled = true;
-  setBackupProgress('<i class="fa-solid fa-spinner fa-spin"></i> डेटा व सभी दस्तावेज़ (photo, document1, document2) रीस्टोर हो रहे हैं...');
+  setBackupProgress('<i class="fa-solid fa-spinner fa-spin"></i> डेटा व सभी दस्तावेज़ (photo, document1, document2) सिंगल-एंट्री जांच के साथ रीस्टोर हो रहे हैं...');
 
   try {
     const res = await fetch('/api/backup/import', {
@@ -5440,13 +5512,77 @@ async function importBackupBundle() {
     if (document.getElementById('view-unallotted')?.classList.contains('active')) {
       initUnallottedPage();
     }
-    setBackupProgress(`✅ ${escapeHtml(data.message || 'रीस्टोर सफल!')}`);
+    const warnHtml = (data.duplicateWarnings && data.duplicateWarnings.length)
+      ? `<div style="margin-top:6px; font-size:12px; color:#9a3412;">⚠️ ${data.duplicateWarnings.slice(0, 3).map(escapeHtml).join('<br>')}</div>`
+      : '';
+    setBackupProgress(`✅ ${escapeHtml(data.message || 'रीस्टोर सफल!')}${warnHtml}`);
     alert(data.message || 'बैकअप सफलतापूर्वक रीस्टोर हो गया!');
   } catch (err) {
     setBackupProgress(`❌ रीस्टोर त्रुटि: ${escapeHtml(err.message)}`, true);
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+// ============================================================
+// LIVE S.NO. & EPIC DUPLICATE WARNING CHECKER
+// ============================================================
+async function findDuplicateSnoOrEpic({ sno, epic, excludeId }) {
+  const list = await loadAllVotersForList();
+  const sId = excludeId ? String(excludeId) : '';
+  const cleanEpic = epic ? String(epic).replace(/\s+/g, '').toUpperCase() : '';
+  const cleanSno = (sno !== null && sno !== undefined && String(sno).trim() !== '') ? parseInt(sno, 10) : null;
+
+  let snoDup = null;
+  let epicDup = null;
+  if (cleanSno !== null && Number.isInteger(cleanSno) && cleanSno >= 1) {
+    snoDup = list.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === cleanSno && String(v.id) !== sId) || null;
+  }
+  if (cleanEpic) {
+    epicDup = list.find(v => v.epic && String(v.epic).trim().toUpperCase() === cleanEpic && String(v.id) !== sId) || null;
+  }
+  return { snoDup, epicDup };
+}
+
+function initLiveDuplicateChecks() {
+  const pairs = [
+    { snoId: 'form-sno', epicId: 'form-epic', idEl: 'form-id', snoWarn: 'form-sno-dup-warn', epicWarn: 'form-epic-dup-warn' },
+    { snoId: 'quick-sno', epicId: 'quick-epic', idEl: 'quick-id', snoWarn: 'quick-sno-dup-warn', epicWarn: 'quick-epic-dup-warn' }
+  ];
+  pairs.forEach(({ snoId, epicId, idEl, snoWarn, epicWarn }) => {
+    const snoEl = document.getElementById(snoId);
+    const epicEl = document.getElementById(epicId);
+    const runCheck = async () => {
+      const exId = document.getElementById(idEl)?.value || '';
+      const { snoDup, epicDup } = await findDuplicateSnoOrEpic({
+        sno: snoEl ? snoEl.value : null,
+        epic: epicEl ? epicEl.value : null,
+        excludeId: exId
+      });
+      const sw = document.getElementById(snoWarn);
+      if (sw && snoEl) {
+        if (snoDup) {
+          snoEl.style.borderColor = '#dc2626';
+          sw.innerHTML = `<span style="color:#dc2626;"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate S.No.! पहले से <b>${escapeHtml(snoDup.nameHindi || snoDup.nameEnglish || '')}</b> (${escapeHtml(snoDup.epic || '-')}) पर दर्ज है।</span>`;
+        } else {
+          snoEl.style.borderColor = '';
+          sw.innerHTML = '';
+        }
+      }
+      const ew = document.getElementById(epicWarn);
+      if (ew && epicEl) {
+        if (epicDup) {
+          epicEl.style.borderColor = '#dc2626';
+          ew.innerHTML = `<span style="color:#dc2626;"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate EPIC! पहले से क्र.सं. <b>${escapeHtml(epicDup.sno || 'Null')}</b> (${escapeHtml(epicDup.nameHindi || '')}) पर दर्ज है।</span>`;
+        } else {
+          epicEl.style.borderColor = '';
+          ew.innerHTML = '';
+        }
+      }
+    };
+    if (snoEl) { snoEl.addEventListener('input', runCheck); snoEl.addEventListener('blur', runCheck); }
+    if (epicEl) { epicEl.addEventListener('input', runCheck); epicEl.addEventListener('blur', runCheck); }
+  });
 }
 
 // ============================================================

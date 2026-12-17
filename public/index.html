@@ -821,11 +821,13 @@
             <div class="form-group">
               <label style="color: #1e3a8a; font-size: 15px; font-weight: 900;">क्र. सं. (S.No.) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Unique or Null)</span></label>
               <input type="number" id="quick-sno" class="form-control big-input-sno" min="1" placeholder="वैकल्पिक (Optional)">
+              <div id="quick-sno-dup-warn" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-group">
               <label style="color: #0369a1; font-size: 15px; font-weight: 900;">EPIC नंबर <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span></label>
               <input type="text" id="quick-epic" class="form-control big-input-epic" placeholder="उदा. YHD1412378">
+              <div id="quick-epic-dup-warn" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-group">
@@ -1725,11 +1727,13 @@
             <div class="form-group">
               <label style="color: #1e3a8a; font-size: 15px; font-weight: 900;">क्र. सं. (S.No.) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Unique or Null)</span></label>
               <input type="number" id="form-sno" class="form-control big-input-sno" min="1" placeholder="वैकल्पिक (Optional)">
+              <div id="form-sno-dup-warn" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-group">
               <label style="color: #0369a1; font-size: 15px; font-weight: 900;">EPIC नंबर (Voter EPIC No) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक / Optional)</span></label>
               <input type="text" id="form-epic" class="form-control big-input-epic" placeholder="उदा. YHD1412378">
+              <div id="form-epic-dup-warn" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-group">
@@ -2226,7 +2230,7 @@
     </div>
   </div>
 
-  <script src="static_api.js?v=1.5"></script>
-  <script src="app.js?v=4.8"></script>
+  <script src="static_api.js?v=1.6"></script>
+  <script src="app.js?v=4.9"></script>
 </body>
 </html>

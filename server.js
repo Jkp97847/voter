@@ -441,10 +441,97 @@ app.get('/api/files/by-epic/:epic', (req, res) => {
   });
 });
 
-// Backup Export (with all Photo, Document1, Document2 files)
+function mergeVoterObjects(baseObj, incObj) {
+  const merged = { ...baseObj };
+  for (const [k, v] of Object.entries(incObj || {})) {
+    if (k === 'id' && baseObj.id) continue;
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      merged[k] = v;
+    } else if (merged[k] === undefined) {
+      merged[k] = v;
+    }
+  }
+  return merged;
+}
+
+// Guarantees single entry per unique S.No. / EPIC ID across Export, Import, and Merge
+function deduplicateAndMergeVoters(existingList, incomingList, mode = 'merge') {
+  const result = [];
+  const byEpic = new Map();
+  const bySno = new Map();
+  const byId = new Map();
+  let mergedDuplicates = 0;
+  const duplicateWarnings = [];
+
+  const registerIndex = (v, idx) => {
+    if (v.id) byId.set(String(v.id), idx);
+    if (v.epic) byEpic.set(String(v.epic).replace(/\s+/g, '').toUpperCase(), idx);
+    if (v.sno !== null && v.sno !== undefined && String(v.sno).trim() !== '') {
+      const n = parseInt(v.sno, 10);
+      if (Number.isInteger(n) && n >= 1) bySno.set(n, idx);
+    }
+  };
+
+  const addOrMerge = (raw, isIncoming) => {
+    if (!raw || typeof raw !== 'object') return;
+    const cleanEpic = raw.epic ? String(raw.epic).replace(/\s+/g, '').toUpperCase() : null;
+    const pSno = parseOptionalSno(raw.sno);
+    const cleanSno = (pSno.valid && pSno.value !== null) ? pSno.value : null;
+    const cleanId = raw.id ? String(raw.id) : null;
+
+    const normalized = {
+      ...raw,
+      id: cleanId || `voter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sno: cleanSno,
+      epic: cleanEpic
+    };
+
+    const idxEpic = cleanEpic && byEpic.has(cleanEpic) ? byEpic.get(cleanEpic) : -1;
+    const idxSno = cleanSno !== null && bySno.has(cleanSno) ? bySno.get(cleanSno) : -1;
+    const idxId = cleanId && byId.has(cleanId) ? byId.get(cleanId) : -1;
+
+    if (idxEpic !== -1 && idxSno !== -1 && idxEpic !== idxSno) {
+      mergedDuplicates++;
+      duplicateWarnings.push(`डुप्लीकेट टकराव रोका गया: EPIC ${cleanEpic} व S.No. ${cleanSno} अलग रिकॉर्ड पर थे — सिंगल एंट्री में मर्ज किया गया।`);
+    }
+
+    const matchIdx = idxEpic !== -1 ? idxEpic : (idxSno !== -1 ? idxSno : idxId);
+    if (matchIdx !== -1) {
+      if (isIncoming) mergedDuplicates++;
+      const existing = result[matchIdx];
+      const merged = mergeVoterObjects(existing, normalized);
+      // Prevent merged record from claiming a sno or epic already owned by another row
+      if (merged.epic) {
+        const owner = byEpic.get(String(merged.epic).toUpperCase());
+        if (owner !== undefined && owner !== matchIdx) merged.epic = existing.epic || null;
+      }
+      if (merged.sno !== null && merged.sno !== undefined) {
+        const owner = bySno.get(parseInt(merged.sno, 10));
+        if (owner !== undefined && owner !== matchIdx) merged.sno = existing.sno !== undefined ? existing.sno : null;
+      }
+      result[matchIdx] = merged;
+      registerIndex(merged, matchIdx);
+    } else {
+      const newIdx = result.length;
+      result.push(normalized);
+      registerIndex(normalized, newIdx);
+    }
+  };
+
+  if (mode === 'merge' && Array.isArray(existingList)) {
+    for (const v of existingList) addOrMerge(v, false);
+  }
+  for (const v of (incomingList || [])) addOrMerge(v, true);
+
+  return { voters: result, mergedDuplicates, duplicateWarnings };
+}
+
+// Backup Export (with all Photo, Document1, Document2 files, guaranteed deduplicated)
 app.get('/api/backup/export', (req, res) => {
   try {
-    const voters = readVoters();
+    const rawVoters = readVoters();
+    const { voters, mergedDuplicates } = deduplicateAndMergeVoters([], rawVoters, 'replace');
+    sortVotersList(voters, 'sno', 'asc');
     const includePhotos = req.query.includePhotos !== '0';
     const files = {};
 
@@ -486,6 +573,7 @@ app.get('/api/backup/export', (req, res) => {
       exportedAt: new Date().toISOString(),
       includePhotos,
       voterCount: voters.length,
+      deduplicatedCount: mergedDuplicates,
       fileCount: Object.keys(files).length,
       voters,
       files
@@ -501,7 +589,7 @@ app.get('/api/backup/export', (req, res) => {
   }
 });
 
-// Backup Import / Restore (restores voters.json + Photo/Document1/Document2 folders)
+// Backup Import / Restore (restores voters.json + Photo/Document1/Document2 folders, single entry per unique S.No./EPIC)
 app.post('/api/backup/import', (req, res) => {
   try {
     const { voters: incomingVoters, files: incomingFiles = {}, mode = 'replace' } = req.body || {};
@@ -538,19 +626,9 @@ app.post('/api/backup/import', (req, res) => {
       restoredFiles++;
     }
 
-    let finalVoters;
-    if (mode === 'merge') {
-      const current = readVoters();
-      const map = new Map(current.map(v => [String(v.id), v]));
-      for (const iv of incomingVoters) {
-        if (iv && iv.id) {
-          map.set(String(iv.id), iv);
-        }
-      }
-      finalVoters = Array.from(map.values());
-    } else {
-      finalVoters = incomingVoters.slice();
-    }
+    const current = readVoters();
+    const dedup = deduplicateAndMergeVoters(current, incomingVoters, mode === 'merge' ? 'merge' : 'replace');
+    const finalVoters = dedup.voters;
 
     for (const v of finalVoters) {
       if (v.epic) ensureVoterFilesByEpic(v);
@@ -563,7 +641,9 @@ app.post('/api/backup/import', (req, res) => {
       success: true,
       restoredVoters: finalVoters.length,
       restoredFiles,
-      message: `${finalVoters.length} मतदाता और ${restoredFiles} दस्तावेज़ सफलतापूर्वक रीस्टोर किए गए!`
+      mergedDuplicates: dedup.mergedDuplicates,
+      duplicateWarnings: dedup.duplicateWarnings,
+      message: `${finalVoters.length} मतदाता (सिंगल एंट्री) और ${restoredFiles} दस्तावेज़ रीस्टोर हुए!${dedup.mergedDuplicates > 0 ? ` (${dedup.mergedDuplicates} डुप्लीकेट मर्ज किए गए)` : ''}`
     });
   } catch (err) {
     console.error('Backup import error:', err);
