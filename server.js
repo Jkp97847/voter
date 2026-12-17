@@ -8,34 +8,160 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '200mb' }));
+app.use(express.urlencoded({ extended: true, limit: '200mb' }));
 
 // Directories
 const DATA_FILE = path.join(__dirname, 'data', 'voters.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const DOCS_DIR = path.join(__dirname, 'docs');
+const DOCS_DATA_FILE = path.join(DOCS_DIR, 'data', 'voters.json');
 const UPLOADS_DIR = path.join(PUBLIC_DIR, 'uploads');
 const PHOTOS_DIR = path.join(PUBLIC_DIR, 'photos');
+const PHOTO_DIR = path.join(PUBLIC_DIR, 'photo');
+const DOC1_DIR = path.join(PUBLIC_DIR, 'document1');
+const DOC2_DIR = path.join(PUBLIC_DIR, 'document2');
+const DOCS_PHOTO_DIR = path.join(DOCS_DIR, 'photo');
+const DOCS_DOC1_DIR = path.join(DOCS_DIR, 'document1');
+const DOCS_DOC2_DIR = path.join(DOCS_DIR, 'document2');
 const SIR_DIR = 'C:/Users/Vishnu/Desktop/sir';
 const MAPPING_FILE = path.join(__dirname, 'data', 'sir_mapping.json');
 const PROGRESS_FILE = path.join(__dirname, 'data', 'sir_processing_progress.json');
 
-[path.join(__dirname, 'data'), PUBLIC_DIR, UPLOADS_DIR, PHOTOS_DIR].forEach(dir => {
+[
+  path.join(__dirname, 'data'),
+  PUBLIC_DIR,
+  UPLOADS_DIR,
+  PHOTOS_DIR,
+  PHOTO_DIR,
+  DOC1_DIR,
+  DOC2_DIR,
+  path.join(DOCS_DIR, 'data'),
+  DOCS_PHOTO_DIR,
+  DOCS_DOC1_DIR,
+  DOCS_DOC2_DIR
+].forEach(dir => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
 });
 
-// Multer storage for uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.jpg';
-    const uniqueName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}${ext}`;
-    cb(null, uniqueName);
-  }
+// Memory storage so req.body fields (fieldType, epic, voterId) are always available before saving by EPIC name
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }
 });
-const upload = multer({ storage });
+
+function sanitizeEpicFilename(epic, fallbackId) {
+  const raw = String(epic || '').trim().toUpperCase();
+  const cleaned = raw.replace(/[\/\\]+/g, '_').replace(/[^A-Z0-9_-]/g, '');
+  if (cleaned) return cleaned;
+  const fb = String(fallbackId || '').trim().replace(/[^A-Za-z0-9_-]/g, '');
+  return fb || `unallotted_${Date.now()}`;
+}
+
+function getFolderConfig(fieldType) {
+  const ft = String(fieldType || '').toLowerCase();
+  if (ft === 'photo' || ft === 'form-photo' || ft === 'quick-photo') {
+    return { folder: 'photo', pubDir: PHOTO_DIR, docsDir: DOCS_PHOTO_DIR, urlPrefix: '/photo' };
+  }
+  if (ft === 'document1' || ft === 'doc1' || ft === 'form-doc1' || ft === 'quick-doc1') {
+    return { folder: 'document1', pubDir: DOC1_DIR, docsDir: DOCS_DOC1_DIR, urlPrefix: '/document1' };
+  }
+  if (ft === 'document2' || ft === 'doc2' || ft === 'form-doc2' || ft === 'quick-doc2') {
+    return { folder: 'document2', pubDir: DOC2_DIR, docsDir: DOCS_DOC2_DIR, urlPrefix: '/document2' };
+  }
+  return { folder: 'uploads', pubDir: UPLOADS_DIR, docsDir: null, urlPrefix: '/uploads' };
+}
+
+function removeOtherExtFilesForStem(dirPath, stem, keepFilename) {
+  if (!dirPath || !fs.existsSync(dirPath)) return;
+  try {
+    for (const f of fs.readdirSync(dirPath)) {
+      if (f === keepFilename || f === '.gitkeep') continue;
+      const base = path.basename(f, path.extname(f));
+      if (base.toUpperCase() === stem.toUpperCase()) {
+        fs.unlinkSync(path.join(dirPath, f));
+      }
+    }
+  } catch (e) {}
+}
+
+function saveBufferToEpicFolder(buffer, ext, fieldType, epic, fallbackId) {
+  const cfg = getFolderConfig(fieldType);
+  const safeExt = (ext && /^\.[a-z0-9]+$/i.test(ext)) ? ext.toLowerCase() : '.jpg';
+  const stem = cfg.folder === 'uploads'
+    ? `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
+    : sanitizeEpicFilename(epic, fallbackId);
+  const filename = `${stem}${safeExt}`;
+  if (cfg.folder !== 'uploads') {
+    removeOtherExtFilesForStem(cfg.pubDir, stem, filename);
+    removeOtherExtFilesForStem(cfg.docsDir, stem, filename);
+  }
+  fs.writeFileSync(path.join(cfg.pubDir, filename), buffer);
+  if (cfg.docsDir) {
+    fs.writeFileSync(path.join(cfg.docsDir, filename), buffer);
+  }
+  return { url: `${cfg.urlPrefix}/${filename}`, filename, folder: cfg.folder };
+}
+
+function ensureVoterFilesByEpic(voter) {
+  if (!voter || !voter.epic) return;
+  const stem = sanitizeEpicFilename(voter.epic, voter.id);
+  const mapping = [
+    { prop: 'photo', fieldType: 'photo' },
+    { prop: 'doc1', fieldType: 'document1' },
+    { prop: 'doc2', fieldType: 'document2' }
+  ];
+  for (const { prop, fieldType } of mapping) {
+    const val = voter[prop];
+    if (!val || typeof val !== 'string' || val.startsWith('data:')) continue;
+    const rel = val.split('?')[0].replace(/^\/+/, '');
+    const srcPath = path.join(PUBLIC_DIR, rel);
+    if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) continue;
+    const cfg = getFolderConfig(fieldType);
+    const ext = path.extname(srcPath).toLowerCase() || '.jpg';
+    const targetName = `${stem}${ext}`;
+    const targetPub = path.join(cfg.pubDir, targetName);
+    const targetDocs = path.join(cfg.docsDir, targetName);
+    if (path.resolve(srcPath) !== path.resolve(targetPub)) {
+      removeOtherExtFilesForStem(cfg.pubDir, stem, targetName);
+      removeOtherExtFilesForStem(cfg.docsDir, stem, targetName);
+      fs.copyFileSync(srcPath, targetPub);
+      if (cfg.docsDir) fs.copyFileSync(srcPath, targetDocs);
+    } else if (cfg.docsDir && !fs.existsSync(targetDocs)) {
+      fs.copyFileSync(srcPath, targetDocs);
+    }
+    voter[prop] = `${cfg.urlPrefix}/${targetName}`;
+  }
+}
+
+function hasDigitHouseStart(houseNo) {
+  const s = String(houseNo || '').trim().replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d));
+  return /^\d/.test(s);
+}
+
+function parseDataUrlToBuffer(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const buf = Buffer.from(m[2], 'base64');
+  let ext = '.bin';
+  if (mime.includes('jpeg') || mime.includes('jpg')) ext = '.jpg';
+  else if (mime.includes('png')) ext = '.png';
+  else if (mime.includes('webp')) ext = '.webp';
+  else if (mime.includes('pdf')) ext = '.pdf';
+  return { buf, ext, mime };
+}
+
+function getMimeFromExt(ext) {
+  const e = String(ext || '').toLowerCase();
+  if (e === '.png') return 'image/png';
+  if (e === '.webp') return 'image/webp';
+  if (e === '.pdf') return 'application/pdf';
+  if (e === '.gif') return 'image/gif';
+  return 'image/jpeg';
+}
 
 // Database helper functions
 function readVoters() {
@@ -53,7 +179,15 @@ function readVoters() {
 
 function writeVoters(voters) {
   try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(voters, null, 2), 'utf-8');
+    const jsonStr = JSON.stringify(voters, null, 2);
+    fs.writeFileSync(DATA_FILE, jsonStr, 'utf-8');
+    try {
+      if (fs.existsSync(path.dirname(DOCS_DATA_FILE))) {
+        fs.writeFileSync(DOCS_DATA_FILE, jsonStr, 'utf-8');
+      }
+    } catch (syncErr) {
+      console.error('Error syncing docs/data/voters.json:', syncErr);
+    }
     return true;
   } catch (err) {
     console.error('Error writing voters.json:', err);
@@ -271,13 +405,170 @@ app.get('/api/sir/progress', (req, res) => {
   }
 });
 
-// Upload endpoint
+// Upload endpoint (saves directly into photo/, document1/, document2/ named by EPIC ID)
 app.post('/api/upload', upload.single('file'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No file uploaded' });
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'कोई फ़ाइल प्राप्त नहीं हुई (No file uploaded)' });
+    }
+    const ext = path.extname(req.file.originalname) || '.jpg';
+    const fieldType = req.body.fieldType || 'uploads';
+    const epic = req.body.epic || '';
+    const voterId = req.body.voterId || '';
+    const saved = saveBufferToEpicFolder(req.file.buffer, ext, fieldType, epic, voterId);
+    res.json({ success: true, url: saved.url, filename: saved.filename, folder: saved.folder });
+  } catch (err) {
+    console.error('Upload error:', err);
+    res.status(500).json({ error: 'फ़ाइल अपलोड करने में त्रुटि: ' + err.message });
   }
-  const relativePath = `/uploads/${req.file.filename}`;
-  res.json({ success: true, url: relativePath, filename: req.file.filename });
+});
+
+// Direct file lookup by EPIC ID across photo, document1, document2 folders
+app.get('/api/files/by-epic/:epic', (req, res) => {
+  const stem = sanitizeEpicFilename(req.params.epic, '');
+  if (!stem) return res.json({ photo: null, document1: null, document2: null });
+  const findInDir = (dirPath, urlPrefix) => {
+    if (!fs.existsSync(dirPath)) return null;
+    const match = fs.readdirSync(dirPath).find(f => f !== '.gitkeep' && path.basename(f, path.extname(f)).toUpperCase() === stem.toUpperCase());
+    return match ? `${urlPrefix}/${match}` : null;
+  };
+  res.json({
+    epic: req.params.epic,
+    stem,
+    photo: findInDir(PHOTO_DIR, '/photo'),
+    document1: findInDir(DOC1_DIR, '/document1'),
+    document2: findInDir(DOC2_DIR, '/document2')
+  });
+});
+
+// Backup Export (with all Photo, Document1, Document2 files)
+app.get('/api/backup/export', (req, res) => {
+  try {
+    const voters = readVoters();
+    const includePhotos = req.query.includePhotos !== '0';
+    const files = {};
+
+    const attachFile = (relUrl) => {
+      if (!relUrl || typeof relUrl !== 'string') return;
+      if (relUrl.startsWith('data:')) {
+        files[relUrl] = relUrl;
+        return;
+      }
+      const cleanRel = relUrl.split('?')[0].replace(/^\/+/, '');
+      if (files['/' + cleanRel]) return;
+      const absPath = path.join(PUBLIC_DIR, cleanRel);
+      if (fs.existsSync(absPath) && fs.statSync(absPath).isFile()) {
+        const ext = path.extname(absPath);
+        const mime = getMimeFromExt(ext);
+        const b64 = fs.readFileSync(absPath).toString('base64');
+        files['/' + cleanRel] = `data:${mime};base64,${b64}`;
+      }
+    };
+
+    for (const v of voters) {
+      if (includePhotos && v.photo) attachFile(v.photo);
+      if (v.doc1) attachFile(v.doc1);
+      if (v.doc2) attachFile(v.doc2);
+    }
+
+    // Also include any files present in document1 / document2 folders directly
+    for (const [dirPath, urlPrefix] of [[DOC1_DIR, '/document1'], [DOC2_DIR, '/document2']]) {
+      if (fs.existsSync(dirPath)) {
+        for (const f of fs.readdirSync(dirPath)) {
+          if (f === '.gitkeep') continue;
+          attachFile(`${urlPrefix}/${f}`);
+        }
+      }
+    }
+
+    const bundle = {
+      version: '2.0',
+      exportedAt: new Date().toISOString(),
+      includePhotos,
+      voterCount: voters.length,
+      fileCount: Object.keys(files).length,
+      voters,
+      files
+    };
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="voter_portal_backup_${stamp}.json"`);
+    res.send(JSON.stringify(bundle));
+  } catch (err) {
+    console.error('Backup export error:', err);
+    res.status(500).json({ error: 'बैकअप एक्सपोर्ट करने में त्रुटि: ' + err.message });
+  }
+});
+
+// Backup Import / Restore (restores voters.json + Photo/Document1/Document2 folders)
+app.post('/api/backup/import', (req, res) => {
+  try {
+    const { voters: incomingVoters, files: incomingFiles = {}, mode = 'replace' } = req.body || {};
+    if (!Array.isArray(incomingVoters)) {
+      return res.status(400).json({ error: 'अमान्य बैकअप फ़ाइल (voters सूची नहीं मिली)।' });
+    }
+
+    // Safety pre-restore backup
+    if (fs.existsSync(DATA_FILE)) {
+      const bakPath = path.join(__dirname, 'data', `voters.pre_restore_${Date.now()}.bak.json`);
+      fs.copyFileSync(DATA_FILE, bakPath);
+    }
+
+    // Restore files safely into allowed folders (photo, document1, document2, photos, uploads)
+    let restoredFiles = 0;
+    const allowedFolders = new Set(['photo', 'document1', 'document2', 'photos', 'uploads']);
+    for (const [relKey, dataUrl] of Object.entries(incomingFiles || {})) {
+      if (!relKey || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) continue;
+      const cleanRel = String(relKey).split('?')[0].replace(/^\/+/, '');
+      const parts = cleanRel.split('/');
+      if (parts.length !== 2 || !allowedFolders.has(parts[0])) continue;
+      const safeName = path.basename(parts[1]).replace(/[^A-Za-z0-9._-]/g, '');
+      if (!safeName || safeName.startsWith('.')) continue;
+      const parsed = parseDataUrlToBuffer(dataUrl);
+      if (!parsed) continue;
+      const destPub = path.join(PUBLIC_DIR, parts[0], safeName);
+      fs.mkdirSync(path.dirname(destPub), { recursive: true });
+      fs.writeFileSync(destPub, parsed.buf);
+      if (['photo', 'document1', 'document2', 'photos'].includes(parts[0])) {
+        const destDocs = path.join(DOCS_DIR, parts[0], safeName);
+        fs.mkdirSync(path.dirname(destDocs), { recursive: true });
+        fs.writeFileSync(destDocs, parsed.buf);
+      }
+      restoredFiles++;
+    }
+
+    let finalVoters;
+    if (mode === 'merge') {
+      const current = readVoters();
+      const map = new Map(current.map(v => [String(v.id), v]));
+      for (const iv of incomingVoters) {
+        if (iv && iv.id) {
+          map.set(String(iv.id), iv);
+        }
+      }
+      finalVoters = Array.from(map.values());
+    } else {
+      finalVoters = incomingVoters.slice();
+    }
+
+    for (const v of finalVoters) {
+      if (v.epic) ensureVoterFilesByEpic(v);
+    }
+
+    sortVotersList(finalVoters, 'sno', 'asc');
+    writeVoters(finalVoters);
+
+    res.json({
+      success: true,
+      restoredVoters: finalVoters.length,
+      restoredFiles,
+      message: `${finalVoters.length} मतदाता और ${restoredFiles} दस्तावेज़ सफलतापूर्वक रीस्टोर किए गए!`
+    });
+  } catch (err) {
+    console.error('Backup import error:', err);
+    res.status(500).json({ error: 'बैकअप रीस्टोर करने में त्रुटि: ' + err.message });
+  }
 });
 
 // Stats endpoint
@@ -292,10 +583,14 @@ app.get('/api/stats', (req, res) => {
   const withAadhar = voters.filter(v => Boolean(v.aadharNo)).length;
   const dead = voters.filter(v => (v.voterStatus || '') === 'मृत').length;
   const alive = voters.length - dead;
+  const withPhoto = voters.filter(v => Boolean(v.photo)).length;
+  const withDoc1 = voters.filter(v => Boolean(v.doc1)).length;
+  const withDoc2 = voters.filter(v => Boolean(v.doc2)).length;
   const unallotted = voters.filter(v => {
     const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
     const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
-    return !hasSno || !hasEpic;
+    const digitHouse = hasDigitHouseStart(v.houseNo);
+    return !hasSno || !hasEpic || !digitHouse;
   }).length;
 
   res.json({
@@ -307,6 +602,9 @@ app.get('/api/stats', (req, res) => {
     totalHouses: houses,
     withMobile,
     withAadhar,
+    withPhoto,
+    withDoc1,
+    withDoc2,
     alive,
     dead,
     unallotted,
@@ -314,107 +612,10 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-// All voters endpoint (for print full list)
-app.get('/api/voters/all', (req, res) => {
-  let voters = readVoters();
-  const { sortField = 'sno', sortOrder = 'asc', anubhag, gender, disability, search, mobile, aadhar, minAge, maxAge, status } = req.query;
+function filterVotersList(list, query) {
+  let voters = list.slice();
+  const { anubhag, gender, disability, search, mobile, aadhar, minAge, maxAge, status, docStatus } = query || {};
 
-  // Filtering
-  if (search) {
-    const q = search.trim().toLowerCase();
-    const qClean = q.replace(/[\s\-\+\(\)]/g, '');
-    voters = voters.filter(v => {
-      const epicClean = String(v.epic || '').replace(/\s+/g, '').toLowerCase();
-      const m1 = String(v.mobile1 || '').replace(/\s+/g, '');
-      const m2 = String(v.mobile2 || '').replace(/\s+/g, '');
-      return (
-        String(v.sno || '').includes(q) ||
-        String(v.epic || '').toLowerCase().includes(q) ||
-        (qClean && epicClean.includes(qClean)) ||
-        String(v.houseNo || '').toLowerCase().includes(q) ||
-        String(v.nameHindi || '').toLowerCase().includes(q) ||
-        String(v.nameEnglish || '').toLowerCase().includes(q) ||
-        String(v.fatherHindi || '').toLowerCase().includes(q) ||
-        String(v.fatherEnglish || '').toLowerCase().includes(q) ||
-        String(v.motherHindi || '').toLowerCase().includes(q) ||
-        String(v.motherEnglish || '').toLowerCase().includes(q) ||
-        String(v.husbandHindi || '').toLowerCase().includes(q) ||
-        String(v.husbandEnglish || '').toLowerCase().includes(q) ||
-        String(v.mobile1 || '').includes(q) ||
-        String(v.mobile2 || '').includes(q) ||
-        (qClean && (m1.includes(qClean) || m2.includes(qClean))) ||
-        String(v.aadharNo || '').toLowerCase().includes(q) ||
-        String(v.anubhagNameAddress || '').toLowerCase().includes(q)
-      );
-    });
-  }
-
-  if (anubhag && anubhag !== 'all') {
-    voters = voters.filter(v => String(v.anubhag) === String(anubhag));
-  }
-
-  if (gender && gender !== 'all') {
-    voters = voters.filter(v => String(v.gender) === String(gender));
-  }
-
-  if (disability && disability !== 'all') {
-    voters = voters.filter(v => String(v.disability).toLowerCase() === disability.toLowerCase());
-  }
-
-  if (mobile === 'yes') {
-    voters = voters.filter(v => Boolean(v.mobile1 || v.mobile2));
-  } else if (mobile === 'no') {
-    voters = voters.filter(v => !v.mobile1 && !v.mobile2);
-  }
-
-  if (aadhar === 'yes') {
-    voters = voters.filter(v => Boolean(v.aadharNo));
-  } else if (aadhar === 'no') {
-    voters = voters.filter(v => !v.aadharNo);
-  }
-
-  if (status && status !== 'all') {
-    if (status === 'मृत') {
-      voters = voters.filter(v => (v.voterStatus || '') === 'मृत');
-    } else if (status === 'जीवित') {
-      voters = voters.filter(v => (v.voterStatus || 'जीवित') !== 'मृत');
-    }
-  }
-
-  if (minAge) {
-    const minA = parseInt(minAge);
-    if (!isNaN(minA)) voters = voters.filter(v => (v.age || 0) >= minA);
-  }
-
-  if (maxAge) {
-    const maxA = parseInt(maxAge);
-    if (!isNaN(maxA)) voters = voters.filter(v => (v.age || 0) <= maxA);
-  }
-
-  // Sorting
-  sortVotersList(voters, sortField, sortOrder);
-
-  res.json({ total: voters.length, voters });
-});
-
-// Paginated voters endpoint
-app.get('/api/voters', (req, res) => {
-  let voters = readVoters();
-  const {
-    page = 1,
-    limit = 50,
-    sortField = 'sno',
-    sortOrder = 'asc',
-    search = '',
-    gender = 'all',
-    anubhag = 'all',
-    disability = 'all',
-    mobile = 'all',
-    aadhar = 'all',
-    status = 'all'
-  } = req.query;
-
-  // Search filter
   if (search) {
     const q = search.trim().toLowerCase();
     const qClean = q.replace(/[\s\-\+\(\)]/g, '');
@@ -440,12 +641,14 @@ app.get('/api/voters', (req, res) => {
         (qClean && (m1.includes(qClean) || m2.includes(qClean))) ||
         String(v.aadharNo || '').toLowerCase().includes(q) ||
         String(v.anubhag || '').toLowerCase().includes(q) ||
-        String(v.address || '').toLowerCase().includes(q)
+        String(v.anubhagNameAddress || '').toLowerCase().includes(q) ||
+        String(v.photo || '').toLowerCase().includes(q) ||
+        String(v.doc1 || '').toLowerCase().includes(q) ||
+        String(v.doc2 || '').toLowerCase().includes(q)
       );
     });
   }
 
-  // Dropdown filters
   if (anubhag && anubhag !== 'all') {
     voters = voters.filter(v => String(v.anubhag) === String(anubhag));
   }
@@ -455,19 +658,16 @@ app.get('/api/voters', (req, res) => {
   if (disability && disability !== 'all') {
     voters = voters.filter(v => String(v.disability).toLowerCase() === disability.toLowerCase());
   }
-
   if (mobile === 'yes') {
     voters = voters.filter(v => Boolean(v.mobile1 || v.mobile2));
   } else if (mobile === 'no') {
     voters = voters.filter(v => !v.mobile1 && !v.mobile2);
   }
-
   if (aadhar === 'yes') {
     voters = voters.filter(v => Boolean(v.aadharNo));
   } else if (aadhar === 'no') {
     voters = voters.filter(v => !v.aadharNo);
   }
-
   if (status && status !== 'all') {
     if (status === 'मृत') {
       voters = voters.filter(v => (v.voterStatus || '') === 'मृत');
@@ -475,8 +675,44 @@ app.get('/api/voters', (req, res) => {
       voters = voters.filter(v => (v.voterStatus || 'जीवित') !== 'मृत');
     }
   }
+  if (docStatus && docStatus !== 'all') {
+    if (docStatus === 'complete') {
+      voters = voters.filter(v => Boolean(v.photo) && Boolean(v.doc1) && Boolean(v.doc2));
+    } else if (docStatus === 'incomplete') {
+      voters = voters.filter(v => !v.photo || !v.doc1 || !v.doc2);
+    } else if (docStatus === 'no_photo') {
+      voters = voters.filter(v => !v.photo);
+    } else if (docStatus === 'no_doc1') {
+      voters = voters.filter(v => !v.doc1);
+    } else if (docStatus === 'no_doc2') {
+      voters = voters.filter(v => !v.doc2);
+    } else if (docStatus === 'has_docs') {
+      voters = voters.filter(v => Boolean(v.doc1) || Boolean(v.doc2));
+    }
+  }
+  if (minAge) {
+    const minA = parseInt(minAge);
+    if (!isNaN(minA)) voters = voters.filter(v => (v.age || 0) >= minA);
+  }
+  if (maxAge) {
+    const maxA = parseInt(maxAge);
+    if (!isNaN(maxA)) voters = voters.filter(v => (v.age || 0) <= maxA);
+  }
+  return voters;
+}
 
-  // Sorting
+// All voters endpoint (for print full list)
+app.get('/api/voters/all', (req, res) => {
+  const { sortField = 'sno', sortOrder = 'asc' } = req.query;
+  const voters = filterVotersList(readVoters(), req.query);
+  sortVotersList(voters, sortField, sortOrder);
+  res.json({ total: voters.length, voters });
+});
+
+// Paginated voters endpoint
+app.get('/api/voters', (req, res) => {
+  const { page = 1, limit = 50, sortField = 'sno', sortOrder = 'asc' } = req.query;
+  const voters = filterVotersList(readVoters(), req.query);
   sortVotersList(voters, sortField, sortOrder);
 
   const total = voters.length;
@@ -582,6 +818,7 @@ app.post('/api/voters', (req, res) => {
     disabilityPercent: req.body.disabilityPercent || null
   };
 
+  if (newVoter.epic) ensureVoterFilesByEpic(newVoter);
   voters.push(newVoter);
   sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);
@@ -672,6 +909,7 @@ app.put('/api/voters/:id', (req, res) => {
     disability: req.body.disability || existing.disability || 'No'
   };
 
+  if (updated.epic) ensureVoterFilesByEpic(updated);
   voters[index] = updated;
   sortVotersList(voters, 'sno', 'asc');
   writeVoters(voters);

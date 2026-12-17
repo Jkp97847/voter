@@ -1655,12 +1655,25 @@ tr.hp-voter-dead td {
     table-layout: auto !important;
     width: 100% !important;
   }
-  body.printing-age-list #agePrintArea th {
+  body.printing-pwd-list #pwdPrintArea thead,
+  body.printing-age-list #agePrintArea thead,
+  body.printing-unallotted-list #unallottedPrintArea thead {
+    display: table-header-group !important;
+  }
+  body.printing-pwd-list #pwdPrintArea tr,
+  body.printing-age-list #agePrintArea tr,
+  body.printing-unallotted-list #unallottedPrintArea tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  body.printing-age-list #agePrintArea th,
+  body.printing-unallotted-list #unallottedPrintArea th {
     padding: 2px 3px !important;
     font-size: 7.5pt !important;
     white-space: nowrap !important;
   }
-  body.printing-age-list #agePrintArea td {
+  body.printing-age-list #agePrintArea td,
+  body.printing-unallotted-list #unallottedPrintArea td {
     padding: 1.5px 3px !important;
     font-size: 7.5pt !important;
     white-space: nowrap !important;
@@ -1795,9 +1808,9 @@ tr.hp-voter-dead td {
   body.printing-housewise-list .house-card {
     box-shadow: none !important;
     border: 1px solid #64748b !important;
-    margin-bottom: 8px !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
+    margin-bottom: 6px !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
   body.printing-housewise-list .house-header {
     background: #e2e8f0 !important;
@@ -1805,8 +1818,17 @@ tr.hp-voter-dead td {
     border-bottom: 1px solid #94a3b8 !important;
     padding: 3px 8px !important;
     font-size: 10pt !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  body.printing-housewise-list .house-table thead {
+    display: table-header-group !important;
+  }
+  body.printing-housewise-list .house-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   body.printing-housewise-list .house-table {
     table-layout: auto !important;
@@ -2515,6 +2537,86 @@ input[type="tel"],
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  /* Continuous A4 Flow Wrappers (Fill full printable A4 area before breaking to next page) */
+  body.printing-houseprint .hp-flow-wrap,
+  body.printing-sprint .sp-flow-wrap {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body.printing-houseprint .hp-flow-wrap .hp-table thead,
+  body.printing-sprint .sp-flow-wrap .sp-table thead {
+    display: table-header-group !important;
+  }
+  body.printing-houseprint .hp-flow-wrap .hp-table tr,
+  body.printing-sprint .sp-flow-wrap .sp-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}
+
+/* ============================================================
+   DOCUMENT COLOR-CODING & OLD DOCUMENT PREVIEW CARDS
+   ============================================================ */
+.doc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid transparent;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.doc-pill-ok {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+.doc-pill-nophoto {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+.doc-pill-nodoc1 {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+.doc-pill-nodoc2 {
+  background: #fae8ff;
+  color: #86198f;
+  border-color: #e879f9;
+}
+tr.row-missing-photo td:first-child {
+  border-left: 4px solid #dc2626 !important;
+}
+tr.row-missing-docs td:first-child {
+  border-left: 4px solid #f59e0b !important;
+}
+tr.row-all-docs td:first-child {
+  border-left: 4px solid #16a34a !important;
+}
+.old-doc-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.old-doc-card.missing {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
 }
 
 /* ============================================================

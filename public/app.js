@@ -10,6 +10,7 @@ let selectedDisability = 'all';
 let selectedMobile = 'all';
 let selectedAadhar = 'all';
 let selectedStatus = 'all';
+let selectedDocs = 'all';
 let searchDebounceTimer = null;
 let currentVoters = [];
 let paginationTotal = 941;
@@ -26,17 +27,138 @@ const OFFLINE_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '</svg>'
 );
 
-function getVoterPhotoUrl(v) {
-  if (!v) return OFFLINE_PHOTO_FALLBACK;
-  let raw = v.photo || (v.sno ? `photos/voter_${v.sno}.jpg` : '');
-  if (!raw) return OFFLINE_PHOTO_FALLBACK;
-  if (raw.startsWith('/photos/')) {
-    raw = raw.slice(1); // relative 'photos/...' works on both localhost:3000 and /voter/ GitHub Pages
+function resolveAssetUrl(rawUrl, bustCache = false) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let raw = rawUrl.trim();
+  if (!raw) return '';
+  if (raw.startsWith('data:') || raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw;
   }
-  if (raw.startsWith('photos/') && !raw.includes('?')) {
+  if (/^\/(photo|photos|document1|document2|uploads)\//i.test(raw)) {
+    raw = raw.slice(1); // relative path works cleanly on both localhost:3000 and /voter/ GitHub Pages
+  }
+  if (bustCache && !raw.includes('?')) {
     return `${raw}?v=${PHOTO_CACHE_BUST}`;
   }
   return raw;
+}
+
+function getVoterPhotoUrl(v) {
+  if (!v) return OFFLINE_PHOTO_FALLBACK;
+  const raw = v.photo || (v.sno ? `photos/voter_${v.sno}.jpg` : '');
+  if (!raw) return OFFLINE_PHOTO_FALLBACK;
+  return resolveAssetUrl(raw, true) || OFFLINE_PHOTO_FALLBACK;
+}
+
+function buildDocDownloadName(epic, fallbackId, typeLabel, url) {
+  const stem = String(epic || fallbackId || 'voter').trim().toUpperCase().replace(/[\/\\]+/g, '_').replace(/[^A-Z0-9_-]/g, '') || 'voter';
+  let ext = '.jpg';
+  if (url && url.startsWith('data:')) {
+    if (url.startsWith('data:application/pdf')) ext = '.pdf';
+    else if (url.startsWith('data:image/png')) ext = '.png';
+    else if (url.startsWith('data:image/webp')) ext = '.webp';
+  } else if (url) {
+    const clean = url.split('?')[0];
+    const dot = clean.lastIndexOf('.');
+    if (dot !== -1 && clean.length - dot <= 5) ext = clean.slice(dot);
+  }
+  return `${stem}_${typeLabel}${ext}`;
+}
+
+function renderOldDocPreviewHTML(url, label, epic, voterId, typeKey, hiddenId) {
+  const resolved = resolveAssetUrl(url, typeKey === 'photo');
+  if (!resolved) {
+    const cls = typeKey === 'photo' ? 'doc-pill-nophoto' : (typeKey === 'document1' ? 'doc-pill-nodoc1' : 'doc-pill-nodoc2');
+    return `<div class="old-doc-card missing"><span><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(label)} उपलब्ध नहीं है</span><span class="doc-pill ${cls}">Missing</span></div>`;
+  }
+  const dlName = buildDocDownloadName(epic, voterId, typeKey, url);
+  const isPdf = resolved.toLowerCase().includes('.pdf') || resolved.startsWith('data:application/pdf');
+  const thumbHtml = typeKey === 'photo'
+    ? `<img src="${escapeHtml(resolved)}" style="height:56px; width:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;" onerror="this.onerror=null;this.src=OFFLINE_PHOTO_FALLBACK;">`
+    : (isPdf
+      ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; background:#fee2e2; color:#dc2626; border-radius:6px;"><i class="fa-solid fa-file-pdf"></i></span>`
+      : `<img src="${escapeHtml(resolved)}" style="height:40px; width:40px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">`);
+  const cropBtn = (typeKey === 'photo' && hiddenId)
+    ? `<button type="button" class="btn btn-sm btn-secondary" onclick="reCropPhoto('${escapeHtml(resolved)}', '${hiddenId}')" style="font-size:11.5px; padding:3px 8px;" title="फोटो क्रॉप करें"><i class="fa-solid fa-crop"></i> क्रॉप</button>`
+    : '';
+  const clearBtn = hiddenId
+    ? `<button type="button" class="btn btn-sm btn-secondary" onclick="clearVoterDocField('${hiddenId}', '${typeKey}')" style="font-size:11.5px; padding:3px 7px; color:#dc2626;" title="हटाएं"><i class="fa-solid fa-xmark"></i></button>`
+    : '';
+  const displayPath = url.startsWith('data:') ? `${typeKey} (Uploaded)` : url;
+  return `
+    <div class="old-doc-card">
+      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+        ${thumbHtml}
+        <div style="min-width:0;">
+          <div style="font-weight:700; color:#0f172a; font-size:12px;">${escapeHtml(label)} <span class="doc-pill doc-pill-ok">✓ उपलब्ध</span></div>
+          <div style="font-size:11px; color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:190px;" title="${escapeHtml(displayPath)}">${escapeHtml(displayPath)}</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; flex-shrink:0;">
+        <a href="${escapeHtml(resolved)}" target="_blank" class="btn btn-sm btn-secondary" style="font-size:11.5px; padding:3px 8px; text-decoration:none;"><i class="fa-solid fa-eye"></i> देखें</a>
+        <a href="${escapeHtml(resolved)}" download="${escapeHtml(dlName)}" class="btn btn-sm btn-primary" style="font-size:11.5px; padding:3px 8px; text-decoration:none;"><i class="fa-solid fa-download"></i> डाउनलोड</a>
+        ${cropBtn}
+        ${clearBtn}
+      </div>
+    </div>
+  `;
+}
+
+function clearVoterDocField(hiddenId, typeKey) {
+  const el = document.getElementById(hiddenId);
+  if (el) el.value = '';
+  const boxMap = {
+    'form-photo': 'photo-preview-box',
+    'form-doc1': 'doc1-preview-box',
+    'form-doc2': 'doc2-preview-box',
+    'quick-photo': 'quick-photo-preview-box',
+    'quick-doc1': 'quick-doc1-preview-box',
+    'quick-doc2': 'quick-doc2-preview-box'
+  };
+  const box = document.getElementById(boxMap[hiddenId]);
+  if (box) box.innerHTML = renderOldDocPreviewHTML('', typeKey === 'photo' ? 'Photo' : (typeKey === 'document1' ? 'Document 1' : 'Document 2'), '', '', typeKey, hiddenId);
+  if (hiddenId.startsWith('quick-')) triggerQuickAutoSave();
+}
+
+function getDocStatusBadgesHTML(v) {
+  const safeId = escapeHtml(v.id || v.sno || '');
+  const hasPhoto = Boolean(v.photo);
+  const hasDoc1 = Boolean(v.doc1);
+  const hasDoc2 = Boolean(v.doc2);
+
+  const pHtml = hasPhoto
+    ? `<a href="${escapeHtml(resolveAssetUrl(v.photo, true))}" target="_blank" class="doc-pill doc-pill-ok" title="Photo उपलब्ध — क्लिक कर देखें">📷 P</a>`
+    : `<span onclick="openEditModal('${safeId}')" class="doc-pill doc-pill-nophoto" title="Photo अनुपलब्ध — अपलोड करने के लिए क्लिक करें">📷 P✕</span>`;
+  const d1Html = hasDoc1
+    ? `<a href="${escapeHtml(resolveAssetUrl(v.doc1, false))}" target="_blank" class="doc-pill doc-pill-ok" title="Document 1 उपलब्ध — क्लिक कर देखें">D1✓</a>`
+    : `<span onclick="openEditModal('${safeId}')" class="doc-pill doc-pill-nodoc1" title="Document 1 अनुपलब्ध — अपलोड करने के लिए क्लिक करें">D1✕</span>`;
+  const d2Html = hasDoc2
+    ? `<a href="${escapeHtml(resolveAssetUrl(v.doc2, false))}" target="_blank" class="doc-pill doc-pill-ok" title="Document 2 उपलब्ध — क्लिक कर देखें">D2✓</a>`
+    : `<span onclick="openEditModal('${safeId}')" class="doc-pill doc-pill-nodoc2" title="Document 2 अनुपलब्ध — अपलोड करने के लिए क्लिक करें">D2✕</span>`;
+
+  return `<div style="display:flex; gap:4px; align-items:center; justify-content:center; flex-wrap:nowrap;">${pHtml}${d1Html}${d2Html}</div>`;
+}
+
+function getRowDocColorClass(v) {
+  if (!v.photo) return 'row-missing-photo';
+  if (!v.doc1 || !v.doc2) return 'row-missing-docs';
+  return 'row-all-docs';
+}
+
+function hasDigitHouseStart(houseNo) {
+  const s = normalizeDigits(String(houseNo || '').trim());
+  return /^\d/.test(s);
+}
+
+function setA4PrintOrientation(orientation = 'portrait', margin = '6mm 8mm') {
+  let styleEl = document.getElementById('printPageOrientationStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'printPageOrientationStyle';
+    document.head.appendChild(styleEl);
+  }
+  styleEl.innerHTML = `@media print { @page { size: A4 ${orientation} !important; margin: ${margin} !important; } }`;
+  return styleEl;
 }
 
 function escapeHtml(str) {
@@ -488,6 +610,8 @@ async function fetchStats() {
     if (statUnallottedEl) statUnallottedEl.textContent = unallottedCount.toLocaleString('en-IN');
     const navUnallottedBadge = document.getElementById('unallotted-nav-badge');
     if (navUnallottedBadge) navUnallottedBadge.textContent = unallottedCount.toLocaleString('en-IN');
+    const topNavUnallottedBadge = document.getElementById('nav-unallotted-badge');
+    if (topNavUnallottedBadge) topNavUnallottedBadge.textContent = unallottedCount.toLocaleString('en-IN');
 
     // Populate anubhag filter if options not present
     if (data.sections && data.sections.length > 0) {
@@ -512,7 +636,7 @@ async function fetchVoters() {
   const tbody = document.getElementById('votersTableBody');
   tbody.innerHTML = `
     <tr>
-      <td colspan="22" style="text-align: center; padding: 40px; color: #64748b;">
+      <td colspan="26" style="text-align: center; padding: 40px; color: #64748b;">
         <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; margin-bottom: 8px;"></i><br>
         डेटा लोड हो रहा है, कृपया प्रतीक्षा करें...
       </td>
@@ -531,7 +655,8 @@ async function fetchVoters() {
       disability: selectedDisability,
       mobile: selectedMobile,
       aadhar: selectedAadhar,
-      status: selectedStatus
+      status: selectedStatus,
+      docStatus: selectedDocs
     });
 
     const res = await fetch(`/api/voters?${params.toString()}`);
@@ -544,8 +669,8 @@ async function fetchVoters() {
     if (filterCountEl) filterCountEl.textContent = paginationTotal.toLocaleString('en-IN');
     const summaryTextEl = document.getElementById('filterSummaryText');
     if (summaryTextEl) {
-      const filtersActive = (selectedGender !== 'all' || selectedAnubhag !== 'all' || selectedDisability !== 'all' || selectedMobile !== 'all' || selectedAadhar !== 'all' || searchQuery.trim() !== '');
-      summaryTextEl.textContent = filtersActive ? `(फ़िल्टर लागू: कुल 941 में से ${paginationTotal} रिकॉर्ड)` : `(कुल 941 में से)`;
+      const filtersActive = (selectedGender !== 'all' || selectedAnubhag !== 'all' || selectedDisability !== 'all' || selectedMobile !== 'all' || selectedAadhar !== 'all' || selectedStatus !== 'all' || selectedDocs !== 'all' || searchQuery.trim() !== '');
+      summaryTextEl.textContent = filtersActive ? `(फ़िल्टर लागू: ${paginationTotal} रिकॉर्ड)` : `(कुल रिकॉर्ड: ${paginationTotal})`;
     }
 
     renderTable(currentVoters);
@@ -596,9 +721,11 @@ function renderTable(voters) {
 
     const photoSrc = getVoterPhotoUrl(v);
     const effAge = getEffectiveAge(v);
+    const docColorCls = getRowDocColorClass(v);
+    const docsStatusHtml = getDocStatusBadgesHTML(v);
 
     return `
-      <tr id="row-${v.id || v.sno}" class="${isDead ? 'voter-dead' : ''}">
+      <tr id="row-${v.id || v.sno}" class="${isDead ? 'voter-dead' : ''} ${docColorCls}">
         <!-- 1. s.no. (Small & Red) -->
         <td style="font-weight: 900; color: #dc2626; text-align: center; font-size: 15px;">${v.sno || '-'}</td>
 
@@ -619,6 +746,9 @@ function renderTable(voters) {
         <td style="text-align: center;">
           <img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onclick="showPhoto5x('${photoSrc}', '${(v.nameHindi || '').replace(/'/g, "\\'")}', '${v.epic || ''}', '${v.sno || ''}', '${v.houseNo || ''}', '${effAge !== null ? effAge : ''}', '${v.gender || ''}')" title="5 गुना बड़ा देखने के लिए क्लिक करें" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
         </td>
+
+        <!-- 5b. Docs Status (Color coded P / D1 / D2) -->
+        <td class="no-print" style="text-align: center;">${docsStatusHtml}</td>
 
         <!-- 6. mobile no 1 -->
         <td style="font-family: monospace; font-weight: 600; color: #1e3a8a;">
@@ -784,6 +914,7 @@ function applyFilters() {
   selectedMobile = document.getElementById('filterMobile') ? document.getElementById('filterMobile').value : 'all';
   selectedAadhar = document.getElementById('filterAadhar') ? document.getElementById('filterAadhar').value : 'all';
   selectedStatus = document.getElementById('filterStatus') ? document.getElementById('filterStatus').value : 'all';
+  selectedDocs = document.getElementById('filterDocs') ? document.getElementById('filterDocs').value : 'all';
   currentPage = 1;
   fetchVoters();
 }
@@ -802,6 +933,7 @@ function resetFilters() {
   if (document.getElementById('filterMobile')) document.getElementById('filterMobile').value = 'all';
   if (document.getElementById('filterAadhar')) document.getElementById('filterAadhar').value = 'all';
   if (document.getElementById('filterStatus')) document.getElementById('filterStatus').value = 'all';
+  if (document.getElementById('filterDocs')) document.getElementById('filterDocs').value = 'all';
   document.getElementById('recordsPerPage').value = '50';
   searchQuery = '';
   selectedGender = 'all';
@@ -810,6 +942,7 @@ function resetFilters() {
   selectedMobile = 'all';
   selectedAadhar = 'all';
   selectedStatus = 'all';
+  selectedDocs = 'all';
   currentLimit = 50;
   currentSortField = 'sno';
   currentSortOrder = 'asc';
@@ -1286,7 +1419,8 @@ async function printFullListLandscape() {
       disability: selectedDisability,
       mobile: selectedMobile,
       aadhar: selectedAadhar,
-      status: selectedStatus
+      status: selectedStatus,
+      docStatus: selectedDocs
     });
 
     const res = await fetch(`/api/voters/all?${params.toString()}`);
@@ -1755,41 +1889,20 @@ async function openEditModal(idOrEpic) {
     setVal('form-disabilityType', v.disabilityType || '');
     setVal('form-disabilityPercent', v.disabilityPercent || '');
 
-    // Preview Photo
+    // Preview Photo, Doc 1, Doc 2 with View & Download options
     const previewBox = document.getElementById('photo-preview-box');
     if (previewBox) {
-      if (v.photo) {
-        previewBox.innerHTML = `
-          <div style="display:inline-flex; align-items:center; gap:8px; margin-top:4px;">
-            <img src="${v.photo}" style="height: 64px; width: 48px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-            <button type="button" class="btn btn-sm btn-secondary" onclick="reCropPhoto('${v.photo}', 'form-photo')" style="font-size:12px; padding:3px 8px;" title="फोटो क्रॉप करें">
-              <i class="fa-solid fa-crop"></i> फोटो क्रॉप करें
-            </button>
-          </div>
-        `;
-      } else {
-        previewBox.innerHTML = '';
-      }
+      previewBox.innerHTML = renderOldDocPreviewHTML(v.photo || '', 'मतदाता फोटो (Photo)', v.epic, v.id, 'photo', 'form-photo');
     }
 
-    // Preview Doc 1
     const doc1Box = document.getElementById('doc1-preview-box');
     if (doc1Box) {
-      if (v.doc1) {
-        doc1Box.innerHTML = `<a href="${v.doc1}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 1 देखें</a>`;
-      } else {
-        doc1Box.innerHTML = '';
-      }
+      doc1Box.innerHTML = renderOldDocPreviewHTML(v.doc1 || '', 'दस्तावेज़ 1 (Document 1)', v.epic, v.id, 'document1', 'form-doc1');
     }
 
-    // Preview Doc 2
     const doc2Box = document.getElementById('doc2-preview-box');
     if (doc2Box) {
-      if (v.doc2) {
-        doc2Box.innerHTML = `<a href="${v.doc2}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 2 देखें</a>`;
-      } else {
-        doc2Box.innerHTML = '';
-      }
+      doc2Box.innerHTML = renderOldDocPreviewHTML(v.doc2 || '', 'दस्तावेज़ 2 (Document 2)', v.epic, v.id, 'document2', 'form-doc2');
     }
 
     document.getElementById('voterFormModal').style.display = 'flex';
@@ -2295,8 +2408,14 @@ async function applyCroppedPhoto() {
   outCanvas.toBlob(async (blob) => {
     try {
       if (!blob) throw new Error('Canvas to Blob conversion failed');
+      const isQuick = currentCropTargetId === 'quick-photo';
+      const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
+      const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
       const formData = new FormData();
-      formData.append('file', blob, `voter_photo_${Date.now()}.jpg`);
+      formData.append('fieldType', 'photo');
+      formData.append('epic', epicVal);
+      formData.append('voterId', voterIdVal);
+      formData.append('file', blob, `${epicVal || voterIdVal || 'voter_photo'}.jpg`);
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -2322,7 +2441,13 @@ async function applyCroppedPhoto() {
 
 async function applyOriginalPhotoWithoutCrop() {
   if (currentCropFile) {
+    const isQuick = currentCropTargetId === 'quick-photo';
+    const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
+    const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
     const formData = new FormData();
+    formData.append('fieldType', 'photo');
+    formData.append('epic', epicVal);
+    formData.append('voterId', voterIdVal);
     formData.append('file', currentCropFile);
     try {
       const res = await fetch('/api/upload', {
@@ -2351,30 +2476,20 @@ function setVoterPhotoUrl(url, targetHiddenId) {
 
   if (targetHiddenId === 'form-photo') {
     const box = document.getElementById('photo-preview-box');
+    const epicVal = (document.getElementById('form-epic')?.value || '').trim().toUpperCase();
+    const voterIdVal = document.getElementById('form-id')?.value || '';
     if (box) {
-      box.innerHTML = `
-        <div style="display:inline-flex; align-items:center; gap:8px; margin-top:4px;">
-          <img src="${url}" style="height: 64px; width: 48px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-          <button type="button" class="btn btn-sm btn-secondary" onclick="reCropPhoto('${url}', 'form-photo')" style="font-size:12px; padding:3px 8px;" title="फोटो क्रॉप करें">
-            <i class="fa-solid fa-crop"></i> फोटो क्रॉप करें
-          </button>
-        </div>
-      `;
+      box.innerHTML = renderOldDocPreviewHTML(url, 'मतदाता फोटो (Photo)', epicVal, voterIdVal, 'photo', 'form-photo');
     }
   } else if (targetHiddenId === 'quick-photo') {
     const box = document.getElementById('quick-photo-preview-box');
+    const epicVal = (document.getElementById('quick-epic')?.value || '').trim().toUpperCase();
+    const voterIdVal = document.getElementById('quick-id')?.value || '';
     if (box) {
-      box.innerHTML = `
-        <div style="display:inline-flex; align-items:center; gap:8px; margin-top:4px;">
-          <img src="${url}" style="height: 64px; width: 48px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-          <button type="button" class="btn btn-sm btn-secondary" onclick="reCropPhoto('${url}', 'quick-photo')" style="font-size:12px; padding:3px 8px;" title="फोटो क्रॉप करें">
-            <i class="fa-solid fa-crop"></i> फोटो क्रॉप करें
-          </button>
-        </div>
-      `;
+      box.innerHTML = renderOldDocPreviewHTML(url, 'मतदाता फोटो (Photo)', epicVal, voterIdVal, 'photo', 'quick-photo');
     }
     const qHdr = document.getElementById('quick-header-photo');
-    if (qHdr) qHdr.src = url;
+    if (qHdr) qHdr.src = resolveAssetUrl(url, true);
     
     const toast = document.getElementById('quickStatusToast');
     if (toast) {
@@ -2388,13 +2503,31 @@ function setVoterPhotoUrl(url, targetHiddenId) {
   }
 }
 
-// Upload helper for Documents
+// Upload helper for Documents (saves into document1/, document2/, photo/ named by EPIC ID)
 async function uploadFile(fileInputId, hiddenInputId) {
   const input = document.getElementById(fileInputId);
-  if (!input.files || input.files.length === 0) return;
+  if (!input || !input.files || input.files.length === 0) return;
+
+  const isQuick = hiddenInputId.startsWith('quick-');
+  const epicVal = (document.getElementById(isQuick ? 'quick-epic' : 'form-epic')?.value || '').trim().toUpperCase();
+  const voterIdVal = document.getElementById(isQuick ? 'quick-id' : 'form-id')?.value || '';
+  const fieldType = hiddenInputId.includes('doc1') ? 'document1' : (hiddenInputId.includes('doc2') ? 'document2' : 'photo');
+  const boxMap = {
+    'form-doc1': 'doc1-preview-box',
+    'form-doc2': 'doc2-preview-box',
+    'quick-doc1': 'quick-doc1-preview-box',
+    'quick-doc2': 'quick-doc2-preview-box'
+  };
+  const previewBox = document.getElementById(boxMap[hiddenInputId]);
+  if (previewBox) {
+    previewBox.innerHTML = `<div class="old-doc-card"><span><i class="fa-solid fa-spinner fa-spin"></i> अपलोड हो रहा है (${fieldType})...</span></div>`;
+  }
 
   const file = input.files[0];
   const formData = new FormData();
+  formData.append('fieldType', fieldType);
+  formData.append('epic', epicVal);
+  formData.append('voterId', voterIdVal);
   formData.append('file', file);
 
   try {
@@ -2409,32 +2542,47 @@ async function uploadFile(fileInputId, hiddenInputId) {
 
       if (hiddenInputId === 'form-photo' || hiddenInputId === 'quick-photo') {
         setVoterPhotoUrl(data.url, hiddenInputId);
-      } else if (hiddenInputId === 'form-doc1') {
-        const box = document.getElementById('doc1-preview-box');
-        if (box) box.innerHTML = `<a href="${data.url}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 1 अपलोड हुआ (देखें)</a>`;
-      } else if (hiddenInputId === 'form-doc2') {
-        const box = document.getElementById('doc2-preview-box');
-        if (box) box.innerHTML = `<a href="${data.url}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 2 अपलोड हुआ (देखें)</a>`;
-      } else if (hiddenInputId === 'quick-doc1') {
-        const box = document.getElementById('quick-doc1-preview-box');
-        if (box) box.innerHTML = `<a href="${data.url}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 1 अपलोड हुआ (देखें)</a>`;
-        triggerQuickAutoSave();
-      } else if (hiddenInputId === 'quick-doc2') {
-        const box = document.getElementById('quick-doc2-preview-box');
-        if (box) box.innerHTML = `<a href="${data.url}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 2 अपलोड हुआ (देखें)</a>`;
-        triggerQuickAutoSave();
+      } else {
+        const label = fieldType === 'document1' ? 'दस्तावेज़ 1 (Document 1)' : 'दस्तावेज़ 2 (Document 2)';
+        if (previewBox) {
+          previewBox.innerHTML = renderOldDocPreviewHTML(data.url, label, epicVal, voterIdVal, fieldType, hiddenInputId);
+        }
+        if (isQuick) triggerQuickAutoSave();
       }
+    } else {
+      throw new Error(data.error || 'Upload failed');
     }
   } catch (err) {
+    if (previewBox) previewBox.innerHTML = `<div class="old-doc-card missing">अपलोड त्रुटि: ${escapeHtml(err.message)}</div>`;
     alert('फ़ाइल अपलोड करने में त्रुटि: ' + err.message);
   }
 }
 
-// Delete Voter
-function openDeleteModal(id, name, epic) {
+// Delete Voter (also shows & allows downloading old Photo / Doc1 / Doc2 before delete)
+async function openDeleteModal(id, name, epic) {
   document.getElementById('deleteVoterId').value = id;
   document.getElementById('deleteVoterInfo').textContent = `नाम: ${name || '-'} | EPIC: ${epic || '-'} (ID: ${id})`;
+  const docsBox = document.getElementById('deleteVoterDocsPreview');
+  if (docsBox) {
+    docsBox.innerHTML = '<div style="font-size:12px; color:#64748b;"><i class="fa-solid fa-spinner fa-spin"></i> पुराने दस्तावेज़ लोड हो रहे हैं...</div>';
+  }
   document.getElementById('deleteModal').style.display = 'flex';
+
+  try {
+    const res = await fetch(`/api/voters/${encodeURIComponent(id)}`);
+    if (res.ok && docsBox) {
+      const v = await res.json();
+      document.getElementById('deleteVoterInfo').textContent = `क्र.सं. ${v.sno || '-'} | नाम: ${v.nameHindi || v.nameEnglish || name || '-'} | EPIC: ${v.epic || epic || '-'}`;
+      docsBox.innerHTML = `
+        <div style="font-size:12px; font-weight:700; color:#1e3a8a; margin-bottom:4px;">पुराने फोटो व दस्तावेज़ (हटाने से पहले देखें / डाउनलोड करें):</div>
+        ${renderOldDocPreviewHTML(v.photo || '', 'Photo', v.epic, v.id, 'photo', '')}
+        ${renderOldDocPreviewHTML(v.doc1 || '', 'Document 1', v.epic, v.id, 'document1', '')}
+        ${renderOldDocPreviewHTML(v.doc2 || '', 'Document 2', v.epic, v.id, 'document2', '')}
+      `;
+    }
+  } catch (e) {
+    if (docsBox) docsBox.innerHTML = '';
+  }
 }
 
 function closeDeleteModal() {
@@ -2452,9 +2600,12 @@ async function confirmDelete() {
     allVotersListCache = null;
     fetchStats();
     fetchVoters();
-    if (document.getElementById('view-unallotted')?.classList.contains('active')) {
-      initUnallottedPage();
-    }
+    if (document.getElementById('view-unallotted')?.classList.contains('active')) initUnallottedPage();
+    if (document.getElementById('view-pwd')?.classList.contains('active')) fetchPwDVoters();
+    if (document.getElementById('view-age')?.classList.contains('active')) applyCustomAgeFilter();
+    if (document.getElementById('view-housewise')?.classList.contains('active')) renderHouseWiseList();
+    if (document.getElementById('view-houseprint')?.classList.contains('active')) initHousePrintPage();
+    if (document.getElementById('view-sprint')?.classList.contains('active')) initSprintPage();
     alert('मतदाता सफलतापूर्वक हटा दिया गया।');
   } catch (err) {
     alert('हटाने में त्रुटि: ' + err.message);
@@ -2543,7 +2694,7 @@ function toggleZoomMode() {
 // ============================================================
 
 const TABS = ['all', 'voterlist', 'housewise', 'houseprint', 'sprint', 'verification', 'pwd', 'age', 'unallotted', 'quickupdate', 'stats'];
-const REPORT_SUBTABS = ['reports', 'age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification', 'unallotted'];
+const REPORT_SUBTABS = ['reports', 'age', 'pwd', 'voterlist', 'housewise', 'stats', 'verification'];
 let lastReportSubTab = 'age';
 
 function switchMainTab(tab) {
@@ -2977,15 +3128,18 @@ async function fetchPwDVoters() {
           <td><span class="badge" style="background:#16a34a; color:white;">${v.disabilityType || 'दिव्यांग'}</span></td>
           <td style="font-weight:700;">${v.disabilityPercent || '-'}</td>
           <td class="no-print">
-            <button class="btn btn-secondary btn-sm" onclick="openVoterSlip('${v.id}')" title="पर्ची देखें"><i class="fa-solid fa-id-card"></i></button>
-            <button class="btn btn-primary btn-sm" onclick="editVoter('${v.id}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i></button>
+            <div class="action-btns">
+              <button class="btn btn-secondary btn-sm" onclick="openVoterSlip('${v.id}')" title="पर्ची देखें"><i class="fa-solid fa-id-card"></i></button>
+              <button class="btn btn-primary btn-sm" onclick="openEditModal('${v.id}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i> Update</button>
+              <button class="btn btn-danger btn-sm" onclick="openDeleteModal('${v.id}', '${(v.nameHindi || '').replace(/'/g, "\\'")}', '${v.epic || ''}')" title="हटाएं"><i class="fa-solid fa-trash-can"></i> Delete</button>
+            </div>
           </td>
         </tr>
       `;
     }).join('');
   } catch (e) {
     console.error('Error fetching PwD voters:', e);
-    tbody.innerHTML = '<tr><td colspan="14" style="text-align:center; color:#dc2626;">त्रुटि: डेटा लोड नहीं हो सका।</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="15" style="text-align:center; color:#dc2626;">त्रुटि: डेटा लोड नहीं हो सका।</td></tr>';
   }
 }
 
@@ -3036,11 +3190,13 @@ function printPwDList() {
     </div>
   `;
 
+  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
   document.body.classList.add('printing-pwd-list');
   window.print();
   window.addEventListener('afterprint', () => {
     document.body.classList.remove('printing-pwd-list');
     printArea.innerHTML = '';
+    if (styleEl) styleEl.innerHTML = '';
   }, { once: true });
 }
 
@@ -3118,8 +3274,11 @@ async function applyCustomAgeFilter() {
           <td style="font-family:monospace;">${v.aadharNo || '-'}</td>
           <td>अनुभाग ${v.anubhag || '-'}</td>
           <td class="no-print">
-            <button class="btn btn-secondary btn-sm" onclick="openVoterSlip('${v.id}')" title="पर्ची देखें"><i class="fa-solid fa-id-card"></i></button>
-            <button class="btn btn-primary btn-sm" onclick="editVoter('${v.id}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i></button>
+            <div class="action-btns">
+              <button class="btn btn-secondary btn-sm" onclick="openVoterSlip('${v.id}')" title="पर्ची देखें"><i class="fa-solid fa-id-card"></i></button>
+              <button class="btn btn-primary btn-sm" onclick="openEditModal('${v.id}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i> Update</button>
+              <button class="btn btn-danger btn-sm" onclick="openDeleteModal('${v.id}', '${(v.nameHindi || '').replace(/'/g, "\\'")}', '${v.epic || ''}')" title="हटाएं"><i class="fa-solid fa-trash-can"></i> Delete</button>
+            </div>
           </td>
         </tr>
       `;
@@ -3181,18 +3340,20 @@ function printAgeList() {
     </div>
   `;
 
+  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
   document.body.classList.add('printing-age-list');
   window.print();
   window.addEventListener('afterprint', () => {
     document.body.classList.remove('printing-age-list');
     printArea.innerHTML = '';
+    if (styleEl) styleEl.innerHTML = '';
   }, { once: true });
 }
 
 // ============================================================
-// TAB: UNALLOTTED S.NO. / EPIC ID REPORT & INLINE UPDATE
+// TAB: UNALLOTTED S.NO. / EPIC ID / NON-DIGIT HOUSE NO. REPORT & INLINE UPDATE
 // ============================================================
-let unallottedFilterMode = 'all'; // 'all' | 'nosno' | 'noepic' | 'both'
+let unallottedFilterMode = 'all'; // 'all' | 'nosno' | 'noepic' | 'badhouse' | 'both'
 let unallottedAllVoters = [];
 let unallottedCurrentList = [];
 
@@ -3223,7 +3384,7 @@ async function initUnallottedPage() {
 
 function setUnallottedFilter(mode) {
   unallottedFilterMode = mode;
-  ['all', 'nosno', 'noepic', 'both'].forEach(m => {
+  ['all', 'nosno', 'noepic', 'badhouse', 'both'].forEach(m => {
     const btn = document.getElementById(`unallotted-btn-${m}`);
     if (btn) {
       btn.className = `btn btn-sm unallotted-filter-btn ${m === mode ? 'btn-warning active' : 'btn-secondary'}`;
@@ -3236,15 +3397,17 @@ function renderUnallottedTable() {
   const tbody = document.getElementById('unallottedTableBody');
   if (!tbody) return;
 
-  const missingAny = unallottedAllVoters.filter(v => !hasVoterSno(v) || !hasVoterEpic(v));
+  const missingAny = unallottedAllVoters.filter(v => !hasVoterSno(v) || !hasVoterEpic(v) || !hasDigitHouseStart(v.houseNo));
   const missingSno = unallottedAllVoters.filter(v => !hasVoterSno(v));
   const missingEpic = unallottedAllVoters.filter(v => !hasVoterEpic(v));
+  const badHouse = unallottedAllVoters.filter(v => !hasDigitHouseStart(v.houseNo));
   const missingBoth = unallottedAllVoters.filter(v => !hasVoterSno(v) && !hasVoterEpic(v));
 
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setTxt('unallotted-cnt-all', missingAny.length);
   setTxt('unallotted-cnt-nosno', missingSno.length);
   setTxt('unallotted-cnt-noepic', missingEpic.length);
+  setTxt('unallotted-cnt-badhouse', badHouse.length);
   setTxt('unallotted-cnt-both', missingBoth.length);
 
   const maxSno = unallottedAllVoters.reduce((m, v) => Math.max(m, parseInt(v.sno, 10) || 0), 0);
@@ -3253,6 +3416,7 @@ function renderUnallottedTable() {
   let list = missingAny;
   if (unallottedFilterMode === 'nosno') list = missingSno;
   else if (unallottedFilterMode === 'noepic') list = missingEpic;
+  else if (unallottedFilterMode === 'badhouse') list = badHouse;
   else if (unallottedFilterMode === 'both') list = missingBoth;
 
   const q = (document.getElementById('unallottedSearchInput')?.value || '').trim().toLowerCase();
@@ -3276,7 +3440,7 @@ function renderUnallottedTable() {
       <tr>
         <td colspan="11" style="text-align:center; padding:40px; color:#16a34a; font-weight:700;">
           <i class="fa-solid fa-circle-check" style="font-size:28px; display:block; margin-bottom:8px;"></i>
-          इस श्रेणी में सभी मतदाताओं को S.No. और EPIC ID आवंटित हो चुके हैं! (0 Pending)
+          इस श्रेणी में सभी मतदाता पूर्ण हैं (S.No., EPIC ID और अंक से शुरू मकान नं. सही हैं)! (0 Pending)
         </td>
       </tr>
     `;
@@ -3289,11 +3453,13 @@ function renderUnallottedTable() {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
     const snoMissing = !hasVoterSno(v);
     const epicMissing = !hasVoterEpic(v);
+    const houseInvalid = !hasDigitHouseStart(v.houseNo);
     const snoStyle = snoMissing ? 'border:2px solid #dc2626; background:#fef2f2;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
     const epicStyle = epicMissing ? 'border:2px solid #dc2626; background:#fef2f2;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
+    const houseStyle = houseInvalid ? 'border:2px solid #d97706; background:#fffbeb;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
 
     return `
-      <tr class="${isDead ? 'voter-dead' : ''}">
+      <tr class="${isDead ? 'voter-dead' : ''} ${getRowDocColorClass(v)}">
         <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
         <td style="text-align:center;">
           <img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
@@ -3303,25 +3469,32 @@ function renderUnallottedTable() {
           <div style="font-size:11px; color:#475569;">${escapeHtml(v.nameEnglish || '-')}</div>
         </td>
         <td>${escapeHtml(getPrintRelationEnglish(v))}</td>
-        <td style="text-align:center; font-weight:700;">${escapeHtml(v.houseNo || '-')}</td>
         <td style="white-space:nowrap;">${escapeHtml(v.dob || '-')} / ${escapeHtml(getPrintGenderShortEn(v))}</td>
         <td style="font-family:monospace;">${escapeHtml(v.mobile1 || v.mobile2 || '-')}</td>
         <td style="text-align:center;">
           ${isDead ? '<span class="badge badge-dead">Dead</span>' : '<span class="badge badge-alive">Alive</span>'}
         </td>
         <td>
-          <input type="number" min="1" id="unallotted-sno-${safeId}" value="${snoMissing ? '' : escapeHtml(v.sno)}" placeholder="S.No. लिखें" style="width:92px; padding:5px 7px; border-radius:5px; font-weight:800; ${snoStyle}">
+          <input type="text" id="unallotted-house-${safeId}" value="${escapeHtml(v.houseNo || '')}" placeholder="मकान नं. (अंक)" style="width:92px; padding:5px 7px; border-radius:5px; font-weight:800; ${houseStyle}">
         </td>
         <td>
-          <input type="text" id="unallotted-epic-${safeId}" value="${epicMissing ? '' : escapeHtml(v.epic)}" placeholder="EPIC ID लिखें" oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" style="width:130px; padding:5px 7px; border-radius:5px; font-family:monospace; font-weight:800; ${epicStyle}">
+          <input type="number" min="1" id="unallotted-sno-${safeId}" value="${snoMissing ? '' : escapeHtml(v.sno)}" placeholder="S.No." style="width:84px; padding:5px 7px; border-radius:5px; font-weight:800; ${snoStyle}">
+        </td>
+        <td>
+          <input type="text" id="unallotted-epic-${safeId}" value="${epicMissing ? '' : escapeHtml(v.epic)}" placeholder="EPIC ID" oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" style="width:128px; padding:5px 7px; border-radius:5px; font-family:monospace; font-weight:800; ${epicStyle}">
         </td>
         <td class="no-print" style="white-space:nowrap;">
-          <button type="button" class="btn btn-success btn-sm" onclick="allotUnallottedVoter('${safeId}')" style="font-weight:700;" title="S.No. / EPIC ID आवंटित करें">
-            <i class="fa-solid fa-check"></i> Allot &amp; Save
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${safeId}')" title="पूरा फॉर्म एडिट करें">
-            <i class="fa-solid fa-pen"></i>
-          </button>
+          <div class="action-btns">
+            <button type="button" class="btn btn-success btn-sm" onclick="allotUnallottedVoter('${safeId}')" style="font-weight:700;" title="मकान नं. / S.No. / EPIC ID अपडेट करें">
+              <i class="fa-solid fa-check"></i> Save
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${safeId}')" title="पूरा फॉर्म अपडेट करें">
+              <i class="fa-solid fa-pen"></i> Update
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${safeId}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" title="हटाएं">
+              <i class="fa-solid fa-trash-can"></i> Delete
+            </button>
+          </div>
         </td>
       </tr>
     `;
@@ -3331,6 +3504,7 @@ function renderUnallottedTable() {
 async function allotUnallottedVoter(id) {
   const snoEl = document.getElementById(`unallotted-sno-${id}`);
   const epicEl = document.getElementById(`unallotted-epic-${id}`);
+  const houseEl = document.getElementById(`unallotted-house-${id}`);
   if (!snoEl || !epicEl) return;
 
   const parsedSno = parseOptionalSnoInput(snoEl);
@@ -3341,17 +3515,16 @@ async function allotUnallottedVoter(id) {
   }
 
   const cleanEpic = (epicEl.value || '').replace(/\s+/g, '').toUpperCase() || null;
-  if (parsedSno.value === null && !cleanEpic) {
-    alert('⚠️ कृपया कम से कम S.No. या EPIC ID दर्ज करें।');
-    snoEl.focus();
-    return;
-  }
+  const cleanHouse = houseEl ? houseEl.value.trim() : undefined;
 
   try {
+    const payload = { sno: parsedSno.value, epic: cleanEpic };
+    if (cleanHouse !== undefined) payload.houseNo = cleanHouse;
+
     const res = await fetch(`/api/voters/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sno: parsedSno.value, epic: cleanEpic })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     if (!res.ok) {
@@ -3359,18 +3532,18 @@ async function allotUnallottedVoter(id) {
     }
 
     const v = data.voter;
-    const fullyAllotted = hasVoterSno(v) && hasVoterEpic(v);
+    const fullyComplete = hasVoterSno(v) && hasVoterEpic(v) && hasDigitHouseStart(v.houseNo);
     const toast = document.getElementById('unallottedToast');
     if (toast) {
       toast.style.display = 'block';
       toast.style.background = '#dcfce7';
       toast.style.color = '#166534';
       toast.style.border = '1px solid #86efac';
-      toast.innerHTML = fullyAllotted
-        ? `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> को S.No. <b>${v.sno}</b> व EPIC <b>${escapeHtml(v.epic)}</b> आवंटित हो गया — सूची से हटा दिया गया!`
-        : `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> अपडेट हो गया (S.No.: <b>${v.sno || 'Pending'}</b>, EPIC: <b>${escapeHtml(v.epic || 'Pending')}</b>)।`;
+      toast.innerHTML = fullyComplete
+        ? `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> पूर्ण रूप से अपडेट हो गया (मकान: <b>${escapeHtml(v.houseNo)}</b>, S.No.: <b>${v.sno}</b>, EPIC: <b>${escapeHtml(v.epic)}</b>) — सूची से हटा दिया गया!`
+        : `<i class="fa-solid fa-circle-check"></i> <b>${escapeHtml(v.nameHindi || v.nameEnglish || '')}</b> अपडेट हो गया (मकान: <b>${escapeHtml(v.houseNo || '-')}</b>, S.No.: <b>${v.sno || 'Pending'}</b>, EPIC: <b>${escapeHtml(v.epic || 'Pending')}</b>)।`;
       clearTimeout(window._unallottedToastTimer);
-      window._unallottedToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4000);
+      window._unallottedToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4500);
     }
 
     allVotersListCache = null;
@@ -3385,7 +3558,7 @@ async function allotUnallottedVoter(id) {
 function printUnallottedList() {
   const printArea = document.getElementById('unallottedPrintArea');
   if (!printArea || unallottedCurrentList.length === 0) {
-    alert('प्रिंट करने के लिए कोई अनअलॉटेड मतदाता उपलब्ध नहीं है।');
+    alert('प्रिंट करने के लिए कोई अनअलॉटेड / अपूर्ण मतदाता उपलब्ध नहीं है।');
     return;
   }
 
@@ -3407,7 +3580,7 @@ function printUnallottedList() {
 
   printArea.innerHTML = `
     <div style="padding:10px 15px; font-family:Arial, sans-serif;">
-      <h2 style="text-align:center; margin-bottom:4px; font-size:16px;">Unallotted Voters Report (Missing S.No. / EPIC ID)</h2>
+      <h2 style="text-align:center; margin-bottom:4px; font-size:16px;">Incomplete S.No. / EPIC ID / Non-Digit House No. Voters Report</h2>
       <p style="text-align:center; font-size:11px; margin-bottom:8px;">AC: 23-Ratangarh | Part No: 30-Rajaldesar | Filter: ${unallottedFilterMode.toUpperCase()} | Total Pending: ${unallottedCurrentList.length}</p>
       <table style="width:100%; border-collapse:collapse; font-size:8pt; table-layout:auto;">
         <thead>
@@ -3427,11 +3600,13 @@ function printUnallottedList() {
     </div>
   `;
 
+  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
   document.body.classList.add('printing-unallotted-list');
   window.print();
   window.addEventListener('afterprint', () => {
     document.body.classList.remove('printing-unallotted-list');
     printArea.innerHTML = '';
+    if (styleEl) styleEl.innerHTML = '';
   }, { once: true });
 }
 
@@ -3609,41 +3784,20 @@ async function loadVoterIntoQuickForm(v) {
   const qDoc2 = document.getElementById('quick-doc2');
   if (qDoc2) qDoc2.value = v.doc2 || '';
 
-  // Quick Photo Preview
+  // Quick Photo, Doc 1, Doc 2 Preview with View & Download
   const qPhotoBox = document.getElementById('quick-photo-preview-box');
   if (qPhotoBox) {
-    if (v.photo) {
-      qPhotoBox.innerHTML = `
-        <div style="display:inline-flex; align-items:center; gap:8px; margin-top:4px;">
-          <img src="${v.photo}" style="height: 64px; width: 48px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-          <button type="button" class="btn btn-sm btn-secondary" onclick="reCropPhoto('${v.photo}', 'quick-photo')" style="font-size:12px; padding:3px 8px;" title="फोटो क्रॉप करें">
-            <i class="fa-solid fa-crop"></i> फोटो क्रॉप करें
-          </button>
-        </div>
-      `;
-    } else {
-      qPhotoBox.innerHTML = '';
-    }
+    qPhotoBox.innerHTML = renderOldDocPreviewHTML(v.photo || '', 'मतदाता फोटो (Photo)', v.epic, v.id, 'photo', 'quick-photo');
   }
 
-  // Quick Doc 1 Preview
   const qDoc1Box = document.getElementById('quick-doc1-preview-box');
   if (qDoc1Box) {
-    if (v.doc1) {
-      qDoc1Box.innerHTML = `<a href="${v.doc1}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 1 देखें</a>`;
-    } else {
-      qDoc1Box.innerHTML = '';
-    }
+    qDoc1Box.innerHTML = renderOldDocPreviewHTML(v.doc1 || '', 'दस्तावेज़ 1 (Document 1)', v.epic, v.id, 'document1', 'quick-doc1');
   }
 
-  // Quick Doc 2 Preview
   const qDoc2Box = document.getElementById('quick-doc2-preview-box');
   if (qDoc2Box) {
-    if (v.doc2) {
-      qDoc2Box.innerHTML = `<a href="${v.doc2}" target="_blank" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#0284c7; background:#f0f9ff; padding:4px 8px; border-radius:4px; text-decoration:none; border:1px solid #bae6fd;"><i class="fa-solid fa-file-lines"></i> दस्तावेज़ 2 देखें</a>`;
-    } else {
-      qDoc2Box.innerHTML = '';
-    }
+    qDoc2Box.innerHTML = renderOldDocPreviewHTML(v.doc2 || '', 'दस्तावेज़ 2 (Document 2)', v.epic, v.id, 'document2', 'quick-doc2');
   }
 
   document.getElementById('quick-fatherHindi').value = v.fatherHindi || '';
@@ -4098,7 +4252,7 @@ async function renderHouseWiseList() {
               <th class="col-auto-fit col-mobile">मोबाइल नं. 1</th>
               <th class="col-auto-fit col-mobile">मोबाइल नं. 2</th>
               <th class="col-auto-fit col-aadhar">आधार नंबर</th>
-              <th class="col-auto-fit col-sign no-print">हस्ताक्षर / रिमार्क</th>
+              <th class="col-auto-fit col-sign no-print">Actions (Update / Delete)</th>
             </tr>
           </thead>
           <tbody>
@@ -4116,7 +4270,7 @@ async function renderHouseWiseList() {
       const genderShortEn = getPrintGenderShortEn(v);
 
       html += `
-        <tr class="${isDead ? 'voter-dead' : ''}">
+        <tr class="${isDead ? 'voter-dead' : ''} ${getRowDocColorClass(v)}">
           <td class="col-sno">${v.sno || '-'}</td>
           <td class="col-name">
             <span style="font-weight: 700; color: #0f172a;">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span style="font-size:9.5px; color:#64748b;">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="hp-dead-badge" style="background:#dc2626; color:white; font-size:9px; padding:1px 4px; border-radius:3px; margin-left:3px;">❌DEAD</span>' : ''}
@@ -4127,7 +4281,12 @@ async function renderHouseWiseList() {
           <td class="col-mobile">${m1}</td>
           <td class="col-mobile">${m2}</td>
           <td class="col-aadhar">${aadhar}</td>
-          <td class="col-sign no-print" style="color:#94a3b8; font-size:11px;">हस्ताक्षर .........</td>
+          <td class="col-sign no-print">
+            <div class="action-btns">
+              <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${escapeHtml(v.id)}')" title="संशोधित करें"><i class="fa-solid fa-pen"></i> Update</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${escapeHtml(v.id)}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" title="हटाएं"><i class="fa-solid fa-trash-can"></i> Delete</button>
+            </div>
+          </td>
         </tr>
       `;
     });
@@ -4275,6 +4434,60 @@ function hpSearchLive(q) {
   hpFilterSection(sec);
 }
 
+function generateContinuousA4FlowHTML(votersList, modeTitle, prefix) {
+  const rowsHtml = votersList.map((v) => {
+    const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
+    const relation = getPrintRelationEnglish(v);
+    const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
+    const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
+    const photoSrc = getVoterPhotoUrl(v);
+    return `
+      <tr class="${isDead ? `${prefix}-voter-dead` : ''}">
+        <td style="text-align:center;"><span class="${prefix}-badge-sno" style="color:#dc2626 !important; font-weight:900;">${v.sno || '-'}</span></td>
+        <td style="text-align:center;"><span class="${prefix}-badge-house">${v.houseNo || '-'}</span></td>
+        <td style="text-align:center; padding:1px;">
+          <img src="${photoSrc}" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="width:20px; height:24px; object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
+        </td>
+        <td style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          <span class="${prefix}-name-hi">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${v.nameEnglish})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">❌DEAD</span>` : ''}
+        </td>
+        <td style="color:#1e293b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(relation)}</td>
+        <td style="text-align:center; font-weight:700; white-space:nowrap;">${v.dob || '-'} / ${getPrintGenderShortEn(v)}</td>
+        <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
+        <td style="text-align:center; white-space:nowrap;">${m1}</td>
+        <td style="text-align:center; white-space:nowrap;">${aadh}</td>
+      </tr>
+    `;
+  }).join('');
+
+  return `
+    <div class="${prefix}-flow-wrap">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #1e3a8a; padding-bottom:4px; margin-bottom:4px;">
+        <div style="font-size:12.5px; font-weight:900; color:#1e3a8a;">
+          भारत निर्वाचन आयोग &bull; निर्वाचक नामावली 2027 S20 राजस्थान &bull; भाग संख्या 30-राजलदेसर &bull; <span>${modeTitle}</span>
+        </div>
+        <div style="font-size:11px; font-weight:800; color:#0f172a;">कुल मतदाता: ${votersList.length}</div>
+      </div>
+      <table class="${prefix}-table">
+        <thead>
+          <tr>
+            <th class="col-auto-fit">S.No.</th>
+            <th class="col-auto-fit">House No</th>
+            <th class="col-auto-fit">Photo</th>
+            <th class="col-auto-expand" style="text-align:left;">Voter Name (HI / EN)</th>
+            <th class="col-auto-expand" style="text-align:left;">Father / Husband</th>
+            <th class="col-auto-fit">DOB / Gender</th>
+            <th class="col-auto-fit">EPIC ID</th>
+            <th class="col-auto-fit">Mob No</th>
+            <th class="col-auto-fit">Aadhar No</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
   const firstHouse = pageVoters.length > 0 ? (pageVoters[0].houseNo || '-') : '-';
   const lastHouse = pageVoters.length > 0 ? (pageVoters[pageVoters.length - 1].houseNo || '-') : '-';
@@ -4286,6 +4499,7 @@ function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
     const m1 = v.mobile1 ? `<span style="color:#1e3a8a; font-weight:800;">${v.mobile1}</span>` : `<span style="color:#94a3b8;">-</span>`;
     const aadh = v.aadharNo ? `<span style="color:#059669; font-weight:700; font-family:monospace;">${v.aadharNo}</span>` : `<span style="color:#94a3b8;">-</span>`;
     const photoSrc = getVoterPhotoUrl(v);
+    const safeId = escapeHtml(v.id);
 
     rowsHtml += `
       <tr class="${isDead ? 'hp-voter-dead' : ''}">
@@ -4302,6 +4516,10 @@ function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
         <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
         <td style="text-align:center; white-space:nowrap;">${m1}</td>
         <td style="text-align:center; white-space:nowrap;">${aadh}</td>
+        <td class="no-print" style="text-align:center; white-space:nowrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${safeId}')" style="padding:1px 5px; font-size:10px;" title="Update"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${safeId}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" style="padding:1px 5px; font-size:10px;" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+        </td>
       </tr>
     `;
   });
@@ -4342,6 +4560,7 @@ function generateHpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
               <th class="col-auto-fit">EPIC ID</th>
               <th class="col-auto-fit">Mob No</th>
               <th class="col-auto-fit">Aadhar No</th>
+              <th class="col-auto-fit no-print">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -4392,25 +4611,11 @@ function renderHousePrintPreview(renderAll = false) {
 
 function printHousePrintAll() {
   const printArea = document.getElementById('housePrintArea');
-  if (!printArea) return;
+  if (!printArea || hpFilteredVoters.length === 0) return;
 
-  let styleEl = document.getElementById('printPageOrientationStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'printPageOrientationStyle';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 5mm 6mm !important; } }';
-
-  const totalPages = Math.ceil(hpFilteredVoters.length / hpPerPage) || 1;
-  let allPagesHtml = '';
-  for (let p = 1; p <= totalPages; p++) {
-    const s = (p - 1) * hpPerPage;
-    const slice = hpFilteredVoters.slice(s, s + hpPerPage);
-    allPagesHtml += generateHpSingleA4PageHTML(slice, p, totalPages);
-  }
-
-  printArea.innerHTML = allPagesHtml;
+  const styleEl = setA4PrintOrientation('portrait', '5mm 6mm');
+  // Continuous A4 flow: fills the entire printable A4 sheet before breaking to the next page
+  printArea.innerHTML = generateContinuousA4FlowHTML(hpFilteredVoters, 'मकान अनुसार मतदाता सूची (A4 Auto-Fill)', 'hp');
 
   document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
   document.body.classList.add('printing-houseprint');
@@ -4598,6 +4803,10 @@ function generateSpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
         <td style="font-family:monospace; font-weight:800; color:#0369a1; text-align:center; white-space:nowrap;">${v.epic || '-'}</td>
         <td style="text-align:center; white-space:nowrap;">${m1}</td>
         <td style="text-align:center; white-space:nowrap;">${aadh}</td>
+        <td class="no-print" style="text-align:center; white-space:nowrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openEditModal('${escapeHtml(v.id)}')" style="padding:1px 5px; font-size:10px;" title="Update"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteModal('${escapeHtml(v.id)}', '${escapeHtml((v.nameHindi || '').replace(/'/g, "\\'"))}', '${escapeHtml(v.epic || '')}')" style="padding:1px 5px; font-size:10px;" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+        </td>
       </tr>
     `;
   });
@@ -4638,6 +4847,7 @@ function generateSpSingleA4PageHTML(pageVoters, pageNo, totalPages) {
               <th class="col-auto-fit">EPIC ID</th>
               <th class="col-auto-fit">Mob No</th>
               <th class="col-auto-fit">Aadhar No</th>
+              <th class="col-auto-fit no-print">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -4688,25 +4898,11 @@ function renderSprintPreview(renderAll = false) {
 
 function printSprintAll() {
   const printArea = document.getElementById('sprintPrintArea');
-  if (!printArea) return;
+  if (!printArea || spFilteredVoters.length === 0) return;
 
-  let styleEl = document.getElementById('printPageOrientationStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'printPageOrientationStyle';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 5mm 6mm !important; } }';
-
-  const totalPages = Math.ceil(spFilteredVoters.length / spPerPage) || 1;
-  let allPagesHtml = '';
-  for (let p = 1; p <= totalPages; p++) {
-    const s = (p - 1) * spPerPage;
-    const slice = spFilteredVoters.slice(s, s + spPerPage);
-    allPagesHtml += generateSpSingleA4PageHTML(slice, p, totalPages);
-  }
-
-  printArea.innerHTML = allPagesHtml;
+  const styleEl = setA4PrintOrientation('portrait', '5mm 6mm');
+  // Continuous A4 flow: fills the entire printable A4 sheet before breaking to the next page
+  printArea.innerHTML = generateContinuousA4FlowHTML(spFilteredVoters, 'सरल क्रमांक अनुसार मतदाता सूची (A4 Auto-Fill)', 'sp');
 
   document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-houseprint');
   document.body.classList.add('printing-sprint');
@@ -5158,4 +5354,134 @@ function initTransliterationBindings() {
   bindTransliteration('form-fatherEnglish', 'form-fatherHindi');
   bindTransliteration('form-motherEnglish', 'form-motherHindi');
   bindTransliteration('form-husbandEnglish', 'form-husbandHindi');
+}
+
+// ============================================================
+// BACKUP EXPORT & IMPORT (WITH PHOTO, DOCUMENT 1, DOCUMENT 2)
+// ============================================================
+let parsedBackupPayload = null;
+
+function openBackupModal() {
+  parsedBackupPayload = null;
+  const f = document.getElementById('backupImportFile');
+  if (f) f.value = '';
+  const prev = document.getElementById('backupImportPreview');
+  if (prev) { prev.style.display = 'none'; prev.innerHTML = ''; }
+  const prog = document.getElementById('backupProgressBox');
+  if (prog) { prog.style.display = 'none'; prog.innerHTML = ''; }
+  const btn = document.getElementById('btnImportBackup');
+  if (btn) btn.disabled = true;
+  const modal = document.getElementById('backupModal');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeBackupModal() {
+  const modal = document.getElementById('backupModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function setBackupProgress(msg, isError = false) {
+  const prog = document.getElementById('backupProgressBox');
+  if (!prog) return;
+  prog.style.display = 'block';
+  prog.style.background = isError ? '#fef2f2' : '#fefce8';
+  prog.style.borderColor = isError ? '#fca5a5' : '#fde047';
+  prog.style.color = isError ? '#b91c1c' : '#854d0e';
+  prog.innerHTML = msg;
+}
+
+async function exportBackupBundle(includePhotos = true) {
+  setBackupProgress(`<i class="fa-solid fa-spinner fa-spin"></i> बैकअप तैयार किया जा रहा है (${includePhotos ? 'Data + Photos + Doc1 + Doc2' : 'Data + Doc1 + Doc2'})... कृपया प्रतीक्षा करें।`);
+  try {
+    const res = await fetch(`/api/backup/export?includePhotos=${includePhotos ? '1' : '0'}`);
+    if (!res.ok) throw new Error('बैकअप एक्सपोर्ट विफल रहा');
+    const text = await res.text();
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `voter_portal_backup_${includePhotos ? 'full_' : 'fast_'}${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setBackupProgress(`✅ बैकअप सफलतापूर्वक डाउनलोड हो गया! (फ़ाइल आकार: ${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+  } catch (err) {
+    setBackupProgress(`❌ बैकअप एक्सपोर्ट त्रुटि: ${escapeHtml(err.message)}`, true);
+  }
+}
+
+async function previewBackupFile(input) {
+  parsedBackupPayload = null;
+  const prev = document.getElementById('backupImportPreview');
+  const btn = document.getElementById('btnImportBackup');
+  if (btn) btn.disabled = true;
+  if (!input || !input.files || input.files.length === 0) return;
+
+  try {
+    setBackupProgress('<i class="fa-solid fa-spinner fa-spin"></i> बैकअप फ़ाइल पढ़ी जा रही है...');
+    const text = await input.files[0].text();
+    const parsed = JSON.parse(text);
+    const votersArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.voters) ? parsed.voters : null);
+    if (!votersArr) throw new Error('अमान्य बैकअप JSON फ़ाइल');
+
+    const filesObj = (!Array.isArray(parsed) && parsed.files && typeof parsed.files === 'object') ? parsed.files : {};
+    const fileKeys = Object.keys(filesObj);
+    const photoCnt = votersArr.filter(v => Boolean(v.photo)).length;
+    const doc1Cnt = votersArr.filter(v => Boolean(v.doc1)).length;
+    const doc2Cnt = votersArr.filter(v => Boolean(v.doc2)).length;
+
+    parsedBackupPayload = { voters: votersArr, files: filesObj };
+    if (prev) {
+      prev.style.display = 'block';
+      prev.innerHTML = `
+        <b>फ़ाइल जाँच सफल:</b><br>
+        &bull; कुल मतदाता: <b>${votersArr.length}</b><br>
+        &bull; एम्बेडेड फ़ाइलें (Photos/Docs): <b>${fileKeys.length}</b><br>
+        &bull; रिकॉर्ड्स: Photo (<b>${photoCnt}</b>), Document 1 (<b>${doc1Cnt}</b>), Document 2 (<b>${doc2Cnt}</b>)
+      `;
+    }
+    if (btn) btn.disabled = false;
+    setBackupProgress('✅ बैकअप रीस्टोर के लिए तैयार है। नीचे "बैकअप रीस्टोर करें" बटन दबाएं।');
+  } catch (err) {
+    if (prev) prev.style.display = 'none';
+    setBackupProgress(`❌ फ़ाइल पढ़ने में त्रुटि: ${escapeHtml(err.message)}`, true);
+  }
+}
+
+async function importBackupBundle() {
+  if (!parsedBackupPayload) return;
+  const modeEl = document.querySelector('input[name="backupImportMode"]:checked');
+  const mode = modeEl ? modeEl.value : 'replace';
+  const btn = document.getElementById('btnImportBackup');
+  if (btn) btn.disabled = true;
+  setBackupProgress('<i class="fa-solid fa-spinner fa-spin"></i> डेटा व सभी दस्तावेज़ (photo, document1, document2) रीस्टोर हो रहे हैं...');
+
+  try {
+    const res = await fetch('/api/backup/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        voters: parsedBackupPayload.voters,
+        files: parsedBackupPayload.files,
+        mode
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Restore failed');
+
+    allVotersListCache = null;
+    await fetchStats();
+    await fetchVoters();
+    if (document.getElementById('view-unallotted')?.classList.contains('active')) {
+      initUnallottedPage();
+    }
+    setBackupProgress(`✅ ${escapeHtml(data.message || 'रीस्टोर सफल!')}`);
+    alert(data.message || 'बैकअप सफलतापूर्वक रीस्टोर हो गया!');
+  } catch (err) {
+    setBackupProgress(`❌ रीस्टोर त्रुटि: ${escapeHtml(err.message)}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }

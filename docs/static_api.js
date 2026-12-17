@@ -2,10 +2,14 @@
  * Static / GitHub Pages Fallback Adapter for Voter Management Portal
  * Automatically activates when running on GitHub Pages (*.github.io) or any static host
  * without a Node.js backend, while remaining completely passive on http://localhost:3000.
+ * Uses IndexedDB (with localStorage fallback) so Photos, Document 1, Document 2, and Backups persist reliably.
  */
 (function () {
   const ORIGINAL_FETCH = window.fetch.bind(window);
   const STORAGE_KEY = 'voterPortalStaticData_v1';
+  const IDB_NAME = 'VoterPortalStaticDB';
+  const IDB_STORE = 'kv';
+  const IDB_VOTERS_KEY = 'voters_v1';
   const isGitHubOrStaticHost =
     location.hostname.endsWith('.github.io') ||
     location.protocol === 'file:';
@@ -24,13 +28,14 @@
       '</svg>'
     );
 
-  // Gracefully replace missing /photos/ images in static mode without broken icons
+  // Gracefully replace missing /photo/ or /photos/ images in static mode without broken icons
   window.addEventListener(
     'error',
     function (e) {
       const target = e.target;
       if (target && target.tagName === 'IMG' && !target.dataset.fallbackApplied) {
-        if (staticMode || (target.getAttribute('src') || '').includes('/photos/')) {
+        const s = target.getAttribute('src') || '';
+        if (staticMode || s.includes('/photo/') || s.includes('/photos/') || s.startsWith('photo/')) {
           target.dataset.fallbackApplied = '1';
           target.src = SVG_PHOTO_PLACEHOLDER;
         }
@@ -38,6 +43,49 @@
     },
     true
   );
+
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbGet(key) {
+    try {
+      const db = await openIdb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function idbSet(key, value) {
+    try {
+      const db = await openIdb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(value, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) {
+      return false;
+    }
+  }
 
   function jsonResponse(obj, status) {
     return new Response(JSON.stringify(obj), {
@@ -49,6 +97,14 @@
   async function ensureStaticVotersLoaded() {
     if (votersCache) return votersCache;
     try {
+      const idbSaved = await idbGet(IDB_VOTERS_KEY);
+      if (Array.isArray(idbSaved) && idbSaved.length > 0) {
+        votersCache = idbSaved;
+        return votersCache;
+      }
+    } catch (e) {}
+
+    try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -59,7 +115,6 @@
       }
     } catch (e) {}
 
-    // Fetch bundled static JSON (relative path works on /voter/ subpath!)
     const candidates = ['./data/voters.json', 'data/voters.json', '../data/voters.json'];
     for (const url of candidates) {
       try {
@@ -77,11 +132,14 @@
     return votersCache;
   }
 
-  function saveStaticVoters(list) {
+  async function saveStaticVoters(list) {
     votersCache = list;
+    await idbSet(IDB_VOTERS_KEY, list);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {}
+    } catch (e) {
+      // IndexedDB stores large dataUrls safely even if localStorage reaches 5MB quota
+    }
   }
 
   function calcAgeFromDob(dobStr) {
@@ -93,10 +151,16 @@
     return yr >= 1900 && yr <= cur ? cur - yr : null;
   }
 
+  function hasDigitHouseStart(houseNo) {
+    const s = String(houseNo || '').trim().replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d));
+    return /^\d/.test(s);
+  }
+
   function computeStats(voters) {
     const sections = new Set();
     const houses = new Set();
     let male = 0, female = 0, other = 0, disabled = 0, withMobile = 0, withAadhar = 0, alive = 0, dead = 0, unallotted = 0;
+    let withPhoto = 0, withDoc1 = 0, withDoc2 = 0;
 
     voters.forEach((v) => {
       if (v.gender === 'पुरुष') male++;
@@ -106,11 +170,15 @@
       if (v.houseNo) houses.add(String(v.houseNo).trim());
       if (v.mobile1 || v.mobile2) withMobile++;
       if (v.aadharNo) withAadhar++;
+      if (v.photo) withPhoto++;
+      if (v.doc1) withDoc1++;
+      if (v.doc2) withDoc2++;
       if ((v.voterStatus || 'जीवित') === 'मृत') dead++;
       else alive++;
       const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
       const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
-      if (!hasSno || !hasEpic) unallotted++;
+      const digitHouse = hasDigitHouseStart(v.houseNo);
+      if (!hasSno || !hasEpic || !digitHouse) unallotted++;
       if (v.anubhag) sections.add(v.anubhag);
     });
 
@@ -123,6 +191,9 @@
       totalHouses: houses.size,
       withMobile,
       withAadhar,
+      withPhoto,
+      withDoc1,
+      withDoc2,
       alive,
       dead,
       unallotted,
@@ -139,6 +210,7 @@
     const mobile = params.get('mobile') || 'all';
     const aadhar = params.get('aadhar') || 'all';
     const status = params.get('status') || 'all';
+    const docStatus = params.get('docStatus') || 'all';
     const minAge = params.get('minAge');
     const maxAge = params.get('maxAge');
     const sortField = params.get('sortField') || 'sno';
@@ -168,7 +240,10 @@
           String(v.mobile2 || '').includes(q) ||
           (qClean && (m1.includes(qClean) || m2.includes(qClean))) ||
           String(v.aadharNo || '').toLowerCase().includes(q) ||
-          String(v.anubhagNameAddress || '').toLowerCase().includes(q)
+          String(v.anubhagNameAddress || '').toLowerCase().includes(q) ||
+          String(v.photo || '').toLowerCase().includes(q) ||
+          String(v.doc1 || '').toLowerCase().includes(q) ||
+          String(v.doc2 || '').toLowerCase().includes(q)
         );
       });
     }
@@ -183,6 +258,14 @@
     if (status && status !== 'all') {
       if (status === 'मृत') list = list.filter((v) => (v.voterStatus || '') === 'मृत');
       else if (status === 'जीवित') list = list.filter((v) => (v.voterStatus || 'जीवित') !== 'मृत');
+    }
+    if (docStatus && docStatus !== 'all') {
+      if (docStatus === 'complete') list = list.filter((v) => Boolean(v.photo) && Boolean(v.doc1) && Boolean(v.doc2));
+      else if (docStatus === 'incomplete') list = list.filter((v) => !v.photo || !v.doc1 || !v.doc2);
+      else if (docStatus === 'no_photo') list = list.filter((v) => !v.photo);
+      else if (docStatus === 'no_doc1') list = list.filter((v) => !v.doc1);
+      else if (docStatus === 'no_doc2') list = list.filter((v) => !v.doc2);
+      else if (docStatus === 'has_docs') list = list.filter((v) => Boolean(v.doc1) || Boolean(v.doc2));
     }
     if (minAge) {
       const minA = parseInt(minAge, 10);
@@ -281,7 +364,7 @@
       };
       voters.push(newVoter);
       voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
-      saveStaticVoters(voters);
+      await saveStaticVoters(voters);
       return jsonResponse({ success: true, voter: newVoter }, 201);
     }
 
@@ -329,16 +412,97 @@
         }
         voters[idx] = { ...existing, ...body, sno: updatedSno, epic: updatedEpic };
         voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
-        saveStaticVoters(voters);
+        await saveStaticVoters(voters);
         return jsonResponse({ success: true, voter: voters.find((v) => String(v.id) === String(existing.id)) || voters[idx] });
       }
 
       if (method === 'DELETE') {
         if (idx === -1) return jsonResponse({ error: 'Voter not found' }, 404);
         voters.splice(idx, 1);
-        saveStaticVoters(voters);
+        await saveStaticVoters(voters);
         return jsonResponse({ success: true });
       }
+    }
+
+    if (p.startsWith('/api/files/by-epic/') && method === 'GET') {
+      const ep = decodeURIComponent(p.slice('/api/files/by-epic/'.length)).toUpperCase();
+      const v = voters.find((x) => (x.epic || '').toUpperCase() === ep);
+      return jsonResponse({
+        epic: ep,
+        photo: v ? v.photo || null : null,
+        document1: v ? v.doc1 || null : null,
+        document2: v ? v.doc2 || null : null
+      });
+    }
+
+    if (p === '/api/backup/export' && method === 'GET') {
+      const includePhotos = u.searchParams.get('includePhotos') !== '0';
+      const files = {};
+      const blobToDataUrl = (blob) => new Promise((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = () => res(null);
+        r.readAsDataURL(blob);
+      });
+      for (const v of voters) {
+        for (const prop of (includePhotos ? ['photo', 'doc1', 'doc2'] : ['doc1', 'doc2'])) {
+          const val = v[prop];
+          if (!val || typeof val !== 'string') continue;
+          if (val.startsWith('data:')) {
+            files[val] = val;
+          } else if (includePhotos && !files[val]) {
+            try {
+              const rel = val.split('?')[0].replace(/^\/+/, '');
+              const fRes = await ORIGINAL_FETCH('./' + rel);
+              if (fRes.ok) {
+                const dUrl = await blobToDataUrl(await fRes.blob());
+                if (dUrl) files[val] = dUrl;
+              }
+            } catch (e) {}
+          }
+        }
+      }
+      const bundle = {
+        version: '2.0',
+        exportedAt: new Date().toISOString(),
+        includePhotos,
+        voterCount: voters.length,
+        fileCount: Object.keys(files).length,
+        voters,
+        files
+      };
+      return jsonResponse(bundle);
+    }
+
+    if (p === '/api/backup/import' && method === 'POST') {
+      const body = JSON.parse((init && init.body) || '{}');
+      const incomingVoters = Array.isArray(body.voters) ? body.voters : null;
+      if (!incomingVoters) return jsonResponse({ error: 'अमान्य बैकअप फ़ाइल (voters सूची नहीं मिली)।' }, 400);
+      const filesMap = body.files || {};
+      const attachDataUrl = (v, prop) => {
+        const val = v[prop];
+        if (val && typeof val === 'string' && !val.startsWith('data:') && filesMap[val]) {
+          v[prop] = filesMap[val];
+        }
+      };
+      let finalVoters = body.mode === 'merge' ? (() => {
+        const m = new Map(voters.map((x) => [String(x.id), x]));
+        incomingVoters.forEach((iv) => { if (iv && iv.id) m.set(String(iv.id), iv); });
+        return Array.from(m.values());
+      })() : incomingVoters.slice();
+      finalVoters.forEach((v) => {
+        attachDataUrl(v, 'photo');
+        attachDataUrl(v, 'doc1');
+        attachDataUrl(v, 'doc2');
+      });
+      finalVoters = filterAndSortVoters(finalVoters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
+      await saveStaticVoters(finalVoters);
+      return jsonResponse({
+        success: true,
+        restoredVoters: finalVoters.length,
+        restoredFiles: Object.keys(filesMap).length,
+        message: `${finalVoters.length} मतदाता (Static Browser Storage में) रीस्टोर किए गए!`
+      });
     }
 
     if (p === '/api/upload' && method === 'POST') {
@@ -351,7 +515,7 @@
         reader.onerror = () => resolve('');
         reader.readAsDataURL(file);
       });
-      return jsonResponse({ success: true, url: dataUrl });
+      return jsonResponse({ success: true, url: dataUrl, filename: file.name || 'uploaded' });
     }
 
     if (p === '/api/sir/images') return jsonResponse({ files: [] });
