@@ -23,9 +23,6 @@
       <a class="nav-item nav-item-btn-style" id="nav-houseprint" onclick="switchMainTab('houseprint')" title="मकान अनुसार फुल A4 प्रिंटेबल एरिया मतदाता सूची प्रिंट करें">
         <i class="fa-solid fa-house-circle-check"></i> <span>मकानवार प्रिंट (A4)</span>
       </a>
-      <a class="nav-item nav-item-btn-style nav-item-btn-sprint" id="nav-sprint" onclick="switchMainTab('sprint')" title="सरल क्रमांक अनुसार 20-25 मतदाता प्रति A4 पृष्ठ प्रिंट करें">
-        <i class="fa-solid fa-arrow-down-1-9"></i> <span>क्रमांकवार प्रिंट (25/पेज)</span>
-      </a>
       <a class="nav-item" id="nav-quickupdate" onclick="switchMainTab('quickupdate')">
         <i class="fa-solid fa-bolt"></i> त्वरित संशोधन (Quick Update)
       </a>
@@ -1148,91 +1145,6 @@
     </div>
 
     <!-- ============================================================
-         TAB: SERIAL NUMBER WISE 20-25 PER A4 PAGE PRINT (क्रमांक अनुसार सघन A4 प्रिंट)
-         ============================================================ -->
-    <div id="view-sprint" class="tab-pane" style="display: none;">
-      <section class="control-panel no-print" style="border-left: 5px solid #2563eb; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 12px;">
-          <div>
-            <h2 style="font-size: 20px; color: #1e40af; font-weight: 800; display: flex; align-items: center; gap: 8px;">
-              <i class="fa-solid fa-list-ol" style="color: #2563eb;"></i> सरल क्रमांक अनुसार सघन मतदाता सूची (Serial No. Wise 20-25 Voters/A4 Print)
-            </h2>
-            <p style="font-size: 13px; color: #475569; margin-top: 3px;">
-              मतदाता क्रमांक (1 से 941) के अनुसार क्रमबद्ध मतदाता सूची — प्रत्येक A4 पृष्ठ पर फोटो सहित <b>20 से 25 मतदाताओं</b> का पूर्ण व स्पष्ट विवरण।
-            </p>
-          </div>
-          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-            <button class="btn btn-primary" onclick="printSprintCurrent()" style="font-weight: 700; padding: 9px 16px; font-size: 14px;">
-              <i class="fa-solid fa-print"></i> वर्तमान पृष्ठ प्रिंट करें (Print This Page)
-            </button>
-            <button class="btn btn-success" onclick="printSprintAll()" style="font-weight: 800; padding: 10px 20px; font-size: 15px; background: #16a34a; box-shadow: 0 2px 4px rgba(22,163,74,0.3);">
-              <i class="fa-solid fa-print"></i> पूरी सूची A4 प्रिंट करें (Print All Pages)
-            </button>
-          </div>
-        </div>
-
-        <!-- Controls Toolbar -->
-        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: white; padding: 12px 16px; border-radius: 8px; border: 1.5px solid #bfdbfe;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">पृष्ठ चुनें (Select Page):</label>
-            <select id="sp-page-select" class="filter-select" onchange="spGoToPage(this.value)" style="min-width: 220px; font-weight: 700; color: #1e3a8a;">
-              <!-- Populated by JS -->
-            </select>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">प्रति A4 पृष्ठ संख्या:</label>
-            <select id="sp-per-page" class="filter-select" onchange="spChangePerPage(this.value)" style="font-weight: 700;">
-              <option value="25" selected>25 मतदाता प्रति पृष्ठ (25/Page - अनुशंसित)</option>
-              <option value="20">20 मतदाता प्रति पृष्ठ (20/Page - बड़ा टेक्स्ट)</option>
-            </select>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">अनुभाग:</label>
-            <select id="sp-section-select" class="filter-select" onchange="spFilterSection(this.value)">
-              <option value="all">सभी अनुभाग (1 से 8)</option>
-              <option value="1">अनुभाग 1</option>
-              <option value="2">अनुभाग 2</option>
-              <option value="3">अनुभाग 3</option>
-              <option value="4">अनुभाग 4</option>
-              <option value="5">अनुभाग 5</option>
-              <option value="6">अनुभाग 6</option>
-              <option value="7">अनुभाग 7</option>
-              <option value="8">अनुभाग 8</option>
-            </select>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">स्थिति:</label>
-            <select id="sp-status-select" class="filter-select" onchange="spFilterStatus(this.value)">
-              <option value="all">सभी मतदाता (All)</option>
-              <option value="जीवित">केवल जीवित</option>
-              <option value="मृत">केवल मृत</option>
-            </select>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <label style="font-weight: 700; font-size: 13px; color: #1e293b;">खोजें:</label>
-            <input type="text" id="sp-search-input" placeholder="क्र.सं., नाम, EPIC, मकान..." style="width: 150px; padding: 6px 10px; border: 1.5px solid #cbd5e1; border-radius: 6px; font-weight: 700;" oninput="spSearchLive(this.value)">
-          </div>
-
-          <!-- Quick Jump Buttons -->
-          <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
-            <button class="btn btn-secondary btn-sm" onclick="spNavPage(-1)" title="पिछला पृष्ठ"><i class="fa-solid fa-chevron-left"></i> पिछला</button>
-            <span id="sp-page-counter" style="font-weight: 800; font-size: 13px; color: #1e3a8a; min-width: 90px; text-align: center;">पृष्ठ 1 / 38</span>
-            <button class="btn btn-secondary btn-sm" onclick="spNavPage(1)" title="अगला पृष्ठ">अगला <i class="fa-solid fa-chevron-right"></i></button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Screen Live Preview (Formatted as WYSIWYG A4 Sheets) -->
-      <div id="sprintScreenContainer" style="margin-top: 15px; display: flex; flex-direction: column; align-items: center; gap: 20px;">
-        <!-- Dynamically rendered A4 Page Sheets -->
-      </div>
-    </div>
-
-    <!-- ============================================================
          TAB 8: DATA VERIFICATION & IMAGE MATCH (डेटा मिलान व सत्यापन)
          ============================================================ -->
     <div id="view-verification" class="tab-pane" style="display: none;">
@@ -1673,11 +1585,8 @@
   <!-- Dedicated Print Area for Unallotted Voters List -->
   <div id="unallottedPrintArea" class="print-only-container"></div>
 
-  <!-- Dedicated Print Area for House-wise 20-25 per A4 page -->
+  <!-- Dedicated Print Area for House-wise A4 Print -->
   <div id="housePrintArea" class="print-only-container"></div>
-
-  <!-- Dedicated Print Area for Serial No. Wise 20-25 per A4 page -->
-  <div id="sprintPrintArea" class="print-only-container"></div>
 
   <!-- Dedicated Print Area for Landscape Full Master Table -->
   <div class="print-list-header">
@@ -2219,6 +2128,6 @@
   </div>
 
   <script src="static_api.js?v=1.6"></script>
-  <script src="app.js?v=5.2"></script>
+  <script src="app.js?v=5.3"></script>
 </body>
 </html>
