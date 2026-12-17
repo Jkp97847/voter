@@ -13,7 +13,7 @@ let selectedStatus = 'all';
 let selectedDocs = 'all';
 let searchDebounceTimer = null;
 let currentVoters = [];
-let paginationTotal = 941;
+let paginationTotal = 957;
 let formMode = 'add'; // 'add' or 'edit'
 let currentSlipModalView = 'epic'; // 'epic' | 'slip'
 let currentSlipVoter = null;
@@ -1640,8 +1640,10 @@ function generateSlipHTML(v) {
 
 function openBatchPrintModal() {
   const filteredCount = paginationTotal || (currentVoters ? currentVoters.length : 0);
+  const totalTxt = (document.getElementById('stat-total')?.textContent || '').trim();
+  const totalAll = totalTxt && totalTxt !== '0' ? totalTxt : String(filteredCount || 957);
   document.getElementById('batchFilteredCountDisplay').textContent = filteredCount.toLocaleString('en-IN');
-  document.getElementById('batchAllCountDisplay').textContent = '941';
+  document.getElementById('batchAllCountDisplay').textContent = totalAll;
   document.getElementById('batchPrintProgress').style.display = 'none';
   document.getElementById('btnStartBatchPrint').disabled = false;
   document.getElementById('batchPrintModal').style.display = 'flex';

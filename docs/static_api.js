@@ -11,6 +11,8 @@
   const IDB_NAME = 'VoterPortalStaticDB';
   const IDB_STORE = 'kv';
   const IDB_VOTERS_KEY = 'voters_v1';
+  const IDB_SYNC_REV_KEY = 'voters_sync_rev_v1';
+  const STATIC_DATA_VERSION = '2026-12-17-957-v1';
   const IDB_APPROVALS_KEY = 'approvals_v1';
   const isGitHubOrStaticHost =
     location.hostname.endsWith('.github.io') ||
@@ -97,40 +99,84 @@
     });
   }
 
-  async function ensureStaticVotersLoaded() {
-    if (votersCache) return votersCache;
-    try {
-      const idbSaved = await idbGet(IDB_VOTERS_KEY);
-      if (Array.isArray(idbSaved) && idbSaved.length > 0) {
-        votersCache = idbSaved;
-        return votersCache;
-      }
-    } catch (e) {}
-
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          votersCache = parsed;
-          return votersCache;
-        }
-      }
-    } catch (e) {}
-
-    const candidates = ['./data/voters.json', 'data/voters.json', '../data/voters.json'];
+  async function fetchServerStaticVoters() {
+    const candidates = [
+      `./data/voters.json?v=${encodeURIComponent(STATIC_DATA_VERSION)}`,
+      `data/voters.json?v=${encodeURIComponent(STATIC_DATA_VERSION)}`,
+      `../data/voters.json?v=${encodeURIComponent(STATIC_DATA_VERSION)}`
+    ];
     for (const url of candidates) {
       try {
-        const res = await ORIGINAL_FETCH(url);
+        const res = await ORIGINAL_FETCH(url, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data)) {
-            votersCache = data;
-            return votersCache;
-          }
+          if (Array.isArray(data) && data.length > 0) return data;
         }
       } catch (e) {}
     }
+    return null;
+  }
+
+  async function ensureStaticVotersLoaded() {
+    if (votersCache) return votersCache;
+
+    let cachedList = null;
+    let savedRev = null;
+    try {
+      const idbSaved = await idbGet(IDB_VOTERS_KEY);
+      if (Array.isArray(idbSaved) && idbSaved.length > 0) cachedList = idbSaved;
+      savedRev = await idbGet(IDB_SYNC_REV_KEY);
+    } catch (e) {}
+
+    if (!cachedList) {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) cachedList = parsed;
+        }
+      } catch (e) {}
+    }
+    if (!savedRev) {
+      try { savedRev = localStorage.getItem(STORAGE_KEY + '_rev'); } catch (e) {}
+    }
+
+    // If client cache already matches current deployed dataset revision, use it directly
+    if (cachedList && savedRev === STATIC_DATA_VERSION) {
+      votersCache = cachedList;
+      return votersCache;
+    }
+
+    // Fetch fresh authoritative dataset (e.g., 957 voters from local server export) and sync cache
+    const serverData = await fetchServerStaticVoters();
+    if (serverData) {
+      let mergedData = serverData;
+      if (Array.isArray(cachedList) && cachedList.length > 0) {
+        const serverIds = new Set(serverData.map(v => String(v.id || '')));
+        const serverEpics = new Set(serverData.map(v => String(v.epic || '').trim().toUpperCase()).filter(Boolean));
+        const serverSnos = new Set(serverData.map(v => v.sno).filter(s => s !== null && s !== undefined && s !== ''));
+        const extraOffline = cachedList.filter(v => {
+          const id = String(v.id || '');
+          const ep = String(v.epic || '').trim().toUpperCase();
+          const sn = v.sno;
+          return id && !serverIds.has(id) && (!ep || !serverEpics.has(ep)) && (sn === null || sn === undefined || sn === '' || !serverSnos.has(sn));
+        });
+        if (extraOffline.length > 0) {
+          mergedData = [...serverData, ...extraOffline];
+        }
+      }
+      await saveStaticVoters(mergedData);
+      await idbSet(IDB_SYNC_REV_KEY, STATIC_DATA_VERSION);
+      try { localStorage.setItem(STORAGE_KEY + '_rev', STATIC_DATA_VERSION); } catch (e) {}
+      votersCache = mergedData;
+      return votersCache;
+    }
+
+    if (cachedList) {
+      votersCache = cachedList;
+      return votersCache;
+    }
+
     votersCache = [];
     return votersCache;
   }
