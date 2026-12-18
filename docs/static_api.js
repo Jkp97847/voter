@@ -364,7 +364,7 @@
     return diffs;
   }
 
-  function prepareStaticInsert(voters, body, pending = []) {
+  function prepareStaticInsert(voters, body, pending = [], excludeApprovalId = null) {
     const hasSno = body.sno !== undefined && body.sno !== null && String(body.sno).trim() !== '';
     let reqSno = null;
     if (hasSno) {
@@ -373,16 +373,24 @@
         return { error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' };
       }
       if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno) ||
-          pending.some((a) => (a.action === 'insert' || a.action === 'update') && a.payload && parseInt(a.payload.sno, 10) === reqSno)) {
+          pending.some((a) => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && parseInt(a.payload.sno, 10) === reqSno)) {
         return { error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद/पेंडिंग है।` };
       }
     }
     const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
     if (cleanEpic && (
       voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic) ||
-      pending.some((a) => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic)
+      pending.some((a) => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic)
     )) {
       return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद/पेंडिंग है।` };
+    }
+    const cleanAadhar = body.aadharNo ? String(body.aadharNo).replace(/\D/g, '') : '';
+    if (cleanAadhar.length !== 12) {
+      return { error: 'नए मतदाता के लिए पूरा 12 अंकों का आधार नंबर (Aadhaar No.) अनिवार्य है!', status: 400 };
+    }
+    if (voters.some((v) => v.aadharNo && String(v.aadharNo).replace(/\D/g, '') === cleanAadhar) ||
+        pending.some((a) => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.aadharNo && String(a.payload.aadharNo).replace(/\D/g, '') === cleanAadhar)) {
+      return { error: `यह आधार नंबर (${cleanAadhar}) पहले से मौजूद/पेंडिंग है। डुप्लीकेट आधार मान्य नहीं है!`, status: 409 };
     }
     return {
       voter: {
@@ -390,6 +398,7 @@
         id: body.id || `voter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         sno: reqSno,
         epic: cleanEpic,
+        aadharNo: cleanAadhar,
         age: body.age || calcAgeFromDob(body.dob),
         voterStatus: body.voterStatus || 'जीवित'
       }
@@ -430,7 +439,20 @@
       }
       updatedEpic = cleanEpic;
     }
-    return { idx, existing, voter: { ...existing, ...body, sno: updatedSno, epic: updatedEpic } };
+    let updatedAadhar = existing.aadharNo ? String(existing.aadharNo).replace(/\D/g, '') : null;
+    if (body.aadharNo !== undefined) {
+      const cleanAadhar = body.aadharNo ? String(body.aadharNo).replace(/\D/g, '') : '';
+      if (cleanAadhar && cleanAadhar.length !== 12) return { error: 'आधार नंबर पूरे 12 अंकों का होना चाहिए!', status: 400 };
+      const exAadh = existing.aadharNo ? String(existing.aadharNo).replace(/\D/g, '') : '';
+      if (cleanAadhar && cleanAadhar !== exAadh && (
+        voters.some((v) => v.aadharNo && String(v.aadharNo).replace(/\D/g, '') === cleanAadhar && String(v.id) !== String(existing.id)) ||
+        pending.some((a) => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.aadharNo && String(a.payload.aadharNo).replace(/\D/g, '') === cleanAadhar)
+      )) {
+        return { error: `यह आधार नंबर (${cleanAadhar}) पहले से मौजूद/पेंडिंग है। डुप्लीकेट आधार मान्य नहीं है!`, status: 409 };
+      }
+      updatedAadhar = cleanAadhar || null;
+    }
+    return { idx, existing, voter: { ...existing, ...body, sno: updatedSno, epic: updatedEpic, aadharNo: updatedAadhar } };
   }
 
   function filterAndSortVoters(votersList, params) {
@@ -570,7 +592,7 @@
       let item = null;
       if (action === 'insert') {
         const prep = prepareStaticInsert(voters, payload, pending);
-        if (prep.error) return jsonResponse({ error: prep.error }, 400);
+        if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
         item = { id: approvalId, action: 'insert', targetId: prep.voter.id, requestedAt: new Date().toISOString(), beforeData: null, payload: prep.voter, changedFields: [] };
       } else if (action === 'update') {
         const prep = prepareStaticUpdate(voters, targetId, payload, pending);
@@ -584,6 +606,29 @@
       pending.push(item);
       await saveStaticApprovals(pending);
       return jsonResponse({ success: true, queued: true, approval: item, pendingCount: pending.length, message: 'अनुरोध Approval Tab में भेज दिया गया है!' }, 201);
+    }
+
+    if (p.startsWith('/api/approvals/') && method === 'PUT') {
+      const approvalId = decodeURIComponent(p.slice('/api/approvals/'.length));
+      const { payload = {}, action: requestedAction } = JSON.parse((init && init.body) || '{}');
+      const pending = (await ensureStaticApprovalsLoaded()).slice();
+      const idx = pending.findIndex((a) => String(a.id) === String(approvalId));
+      if (idx === -1) return jsonResponse({ error: 'Approval item not found' }, 404);
+      const cur = pending[idx];
+      const nextAction = (cur.action === 'delete' && requestedAction === 'update') ? 'update' : cur.action;
+      if (nextAction === 'insert') {
+        const prep = prepareStaticInsert(voters, payload, pending, approvalId);
+        if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
+        pending[idx] = { ...cur, action: 'insert', payload: prep.voter, updatedAt: new Date().toISOString(), changedFields: [] };
+      } else if (nextAction === 'update') {
+        const prep = prepareStaticUpdate(voters, cur.targetId, payload, pending, approvalId);
+        if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
+        pending[idx] = { ...cur, action: 'update', targetId: prep.existing.id, beforeData: prep.existing, payload: prep.voter, updatedAt: new Date().toISOString(), changedFields: computeStaticDiffs(prep.existing, prep.voter) };
+      } else {
+        return jsonResponse({ error: 'Cannot edit delete request directly' }, 400);
+      }
+      await saveStaticApprovals(pending);
+      return jsonResponse({ success: true, approval: pending[idx], pendingCount: pending.length, message: 'Approval अनुरोध अपडेट कर दिया गया!' });
     }
 
     if (p === '/api/approvals/approve' && method === 'POST') {
@@ -658,33 +703,12 @@
 
     if (p === '/api/voters' && method === 'POST') {
       const body = JSON.parse((init && init.body) || '{}');
-      const hasSno = body.sno !== undefined && body.sno !== null && String(body.sno).trim() !== '';
-      let reqSno = null;
-      if (hasSno) {
-        reqSno = Number(String(body.sno).trim());
-        if (!Number.isInteger(reqSno) || reqSno < 1) {
-          return jsonResponse({ error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।' }, 400);
-        }
-        if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno)) {
-          return jsonResponse({ error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है।` }, 400);
-        }
-      }
-      const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
-      if (cleanEpic && voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic)) {
-        return jsonResponse({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद है।` }, 400);
-      }
-      const newVoter = {
-        ...body,
-        id: `voter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        sno: reqSno,
-        epic: cleanEpic,
-        age: body.age || calcAgeFromDob(body.dob),
-        voterStatus: body.voterStatus || 'जीवित'
-      };
-      voters.push(newVoter);
+      const prep = prepareStaticInsert(voters, body, []);
+      if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
+      voters.push(prep.voter);
       voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
       await saveStaticVoters(voters);
-      return jsonResponse({ success: true, voter: newVoter }, 201);
+      return jsonResponse({ success: true, voter: prep.voter }, 201);
     }
 
     if (p.startsWith('/api/voters/')) {
@@ -703,36 +727,13 @@
 
       if (method === 'PUT') {
         if (idx === -1) return jsonResponse({ error: 'Voter not found' }, 404);
-        const existing = voters[idx];
         const body = JSON.parse((init && init.body) || '{}');
-        let updatedSno = existing.sno !== undefined ? existing.sno : null;
-        if (body.sno !== undefined) {
-          const hasSno = body.sno !== null && String(body.sno).trim() !== '';
-          if (!hasSno) {
-            updatedSno = null;
-          } else {
-            const n = Number(String(body.sno).trim());
-            if (!Number.isInteger(n) || n < 1) {
-              return jsonResponse({ error: 'अमान्य मतदाता क्रमांक (S.No.)।' }, 400);
-            }
-            if (voters.some((v) => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === n && String(v.id) !== String(existing.id))) {
-              return jsonResponse({ error: `मतदाता क्रमांक ${n} पहले से मौजूद है।` }, 400);
-            }
-            updatedSno = n;
-          }
-        }
-        let updatedEpic = existing.epic || null;
-        if (body.epic !== undefined) {
-          const cleanEpic = body.epic ? String(body.epic).replace(/\s+/g, '').toUpperCase() : null;
-          if (cleanEpic && voters.some((v) => v.epic && v.epic.trim().toUpperCase() === cleanEpic && String(v.id) !== String(existing.id))) {
-            return jsonResponse({ error: `यह EPIC नंबर (${cleanEpic}) पहले से मौजूद है।` }, 400);
-          }
-          updatedEpic = cleanEpic;
-        }
-        voters[idx] = { ...existing, ...body, sno: updatedSno, epic: updatedEpic };
+        const prep = prepareStaticUpdate(voters, id, body, []);
+        if (prep.error) return jsonResponse({ error: prep.error }, prep.status || 400);
+        voters[prep.idx] = prep.voter;
         voters = filterAndSortVoters(voters, new URLSearchParams({ sortField: 'sno', sortOrder: 'asc' }));
         await saveStaticVoters(voters);
-        return jsonResponse({ success: true, voter: voters.find((v) => String(v.id) === String(existing.id)) || voters[idx] });
+        return jsonResponse({ success: true, voter: voters.find((v) => String(v.id) === String(prep.existing.id)) || prep.voter });
       }
 
       if (method === 'DELETE') {

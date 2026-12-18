@@ -866,7 +866,7 @@ function findVoterIndex(voters, id) {
   );
 }
 
-function prepareInsertVoter(voters, body, pendingList = []) {
+function prepareInsertVoter(voters, body, pendingList = [], excludeApprovalId = null) {
   const parsedSno = parseOptionalSno(body.sno);
   if (!parsedSno.valid) {
     return { error: 'अमान्य मतदाता क्रमांक (S.No.)। खाली छोड़ें या 1 से बड़ी संख्या दर्ज करें।', status: 400 };
@@ -875,11 +875,11 @@ function prepareInsertVoter(voters, body, pendingList = []) {
   if (reqSno !== null) {
     const existingSno = voters.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === reqSno);
     if (existingSno) {
-      return { error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।`, status: 400 };
+      return { error: `मतदाता क्रमांक ${reqSno} पहले से मौजूद है (${existingSno.nameHindi || ''})। कृपया दूसरा क्रमांक दर्ज करें।`, status: 409 };
     }
-    const pendSno = pendingList.find(a => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.sno !== null && a.payload.sno !== undefined && parseInt(a.payload.sno, 10) === reqSno);
+    const pendSno = pendingList.find(a => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.sno !== null && a.payload.sno !== undefined && parseInt(a.payload.sno, 10) === reqSno);
     if (pendSno) {
-      return { error: `मतदाता क्रमांक ${reqSno} पहले से Approval Queue में पेंडिंग है।`, status: 400 };
+      return { error: `मतदाता क्रमांक ${reqSno} पहले से Approval Queue में पेंडिंग है।`, status: 409 };
     }
   }
 
@@ -887,12 +887,25 @@ function prepareInsertVoter(voters, body, pendingList = []) {
   if (cleanEpic) {
     const dupEpic = voters.find(v => v.epic && v.epic.trim().toUpperCase() === cleanEpic);
     if (dupEpic) {
-      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।`, status: 400 };
+      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से मतदाता क्रमांक ${dupEpic.sno || '-'} (${dupEpic.nameHindi || ''}) पर दर्ज है।`, status: 409 };
     }
-    const pendEpic = pendingList.find(a => (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic);
+    const pendEpic = pendingList.find(a => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.epic && String(a.payload.epic).trim().toUpperCase() === cleanEpic);
     if (pendEpic) {
-      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से Approval Queue में पेंडिंग है।`, status: 400 };
+      return { error: `यह EPIC नंबर (${cleanEpic}) पहले से Approval Queue में पेंडिंग है।`, status: 409 };
     }
+  }
+
+  const cleanAadhar = body.aadharNo ? String(body.aadharNo).replace(/\D/g, '') : '';
+  if (cleanAadhar.length !== 12) {
+    return { error: 'नए मतदाता के लिए पूरा 12 अंकों का आधार नंबर (Aadhaar No.) अनिवार्य है!', status: 400 };
+  }
+  const dupAadhar = voters.find(v => v.aadharNo && String(v.aadharNo).replace(/\D/g, '') === cleanAadhar);
+  if (dupAadhar) {
+    return { error: `यह आधार नंबर (${cleanAadhar}) पहले से मतदाता क्रमांक ${dupAadhar.sno || '-'} (${dupAadhar.nameHindi || ''}) पर दर्ज है। डुप्लीकेट आधार मान्य नहीं है!`, status: 409 };
+  }
+  const pendAadhar = pendingList.find(a => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.aadharNo && String(a.payload.aadharNo).replace(/\D/g, '') === cleanAadhar);
+  if (pendAadhar) {
+    return { error: `यह आधार नंबर (${cleanAadhar}) पहले से Approval Queue में पेंडिंग है।`, status: 409 };
   }
 
   const cleanDob = formatDobIfYearOnly(body.dob);
@@ -973,7 +986,25 @@ function prepareUpdateVoter(voters, id, body, pendingList = [], excludeApprovalI
 
   const cleanMobile1 = body.mobile1 !== undefined ? (body.mobile1 ? String(body.mobile1).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile1;
   const cleanMobile2 = body.mobile2 !== undefined ? (body.mobile2 ? String(body.mobile2).replace(/\D/g, '').slice(0, 10) : null) : existing.mobile2;
-  const cleanAadhar = body.aadharNo !== undefined ? (body.aadharNo ? String(body.aadharNo).replace(/\D/g, '').slice(0, 12) : null) : existing.aadharNo;
+  let cleanAadhar = existing.aadharNo ? String(existing.aadharNo).replace(/\D/g, '') : null;
+  if (body.aadharNo !== undefined) {
+    const rawAadh = body.aadharNo ? String(body.aadharNo).replace(/\D/g, '') : '';
+    if (rawAadh && rawAadh.length !== 12) {
+      return { error: 'आधार नंबर पूरे 12 अंकों का होना चाहिए!', status: 400 };
+    }
+    const existingAadh = existing.aadharNo ? String(existing.aadharNo).replace(/\D/g, '') : '';
+    if (rawAadh && rawAadh !== existingAadh) {
+      const dupAadhar = voters.find(v => v.aadharNo && String(v.aadharNo).replace(/\D/g, '') === rawAadh && String(v.id) !== String(existing.id));
+      if (dupAadhar) {
+        return { error: `यह आधार नंबर (${rawAadh}) पहले से मतदाता क्रमांक ${dupAadhar.sno || '-'} (${dupAadhar.nameHindi || ''}) पर दर्ज है। डुप्लीकेट आधार मान्य नहीं है!`, status: 409 };
+      }
+      const pendAadhar = pendingList.find(a => a.id !== excludeApprovalId && String(a.targetId) !== String(existing.id) && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.aadharNo && String(a.payload.aadharNo).replace(/\D/g, '') === rawAadh);
+      if (pendAadhar) {
+        return { error: `यह आधार नंबर (${rawAadh}) किसी अन्य पेंडिंग Approval में दर्ज है।`, status: 409 };
+      }
+    }
+    cleanAadhar = rawAadh || null;
+  }
 
   const updated = {
     ...existing,
@@ -1092,6 +1123,52 @@ app.post('/api/approvals', (req, res) => {
     approval: item,
     pendingCount: pending.length,
     message: 'अनुरोध Approval Tab में भेज दिया गया है! स्वीकृत (Approve) होते ही डेटाबेस में लागू हो जाएगा।'
+  });
+});
+
+app.put('/api/approvals/:id', (req, res) => {
+  const approvalId = String(req.params.id || '');
+  const { payload = {}, action: requestedAction } = req.body || {};
+  const pending = readApprovals();
+  const idx = pending.findIndex(a => String(a.id) === approvalId);
+  if (idx === -1) return res.status(404).json({ error: 'Approval item not found' });
+
+  const voters = readVoters();
+  const cur = pending[idx];
+  const nextAction = (cur.action === 'delete' && requestedAction === 'update') ? 'update' : cur.action;
+
+  if (nextAction === 'insert') {
+    const prep = prepareInsertVoter(voters, payload, pending, approvalId);
+    if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+    pending[idx] = {
+      ...cur,
+      action: 'insert',
+      payload: prep.voter,
+      updatedAt: new Date().toISOString(),
+      changedFields: []
+    };
+  } else if (nextAction === 'update') {
+    const prep = prepareUpdateVoter(voters, cur.targetId, payload, pending, approvalId);
+    if (prep.error) return res.status(prep.status || 400).json({ error: prep.error });
+    pending[idx] = {
+      ...cur,
+      action: 'update',
+      targetId: prep.existing.id,
+      beforeData: prep.existing,
+      payload: prep.voter,
+      updatedAt: new Date().toISOString(),
+      changedFields: computeChangedFields(prep.existing, prep.voter)
+    };
+  } else {
+    return res.status(400).json({ error: 'Delete request cannot be edited directly without converting to update' });
+  }
+
+  writeApprovals(pending);
+  res.json({
+    success: true,
+    approval: pending[idx],
+    pendingCount: pending.length,
+    message: 'Approval अनुरोध अपडेट कर दिया गया! अब Approve करें।'
   });
 });
 

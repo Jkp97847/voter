@@ -1502,8 +1502,9 @@
             <div class="form-section-title">4. पहचान पत्र, फोटो व दस्तावेज़ (ID, Photo & Documents)</div>
 
             <div class="form-group">
-              <label>आधार नंबर (12 अंक) <span id="form-aadharNo-badge" style="font-size:11px; margin-left:6px;"></span></label>
-              <input type="text" id="form-aadharNo" class="form-control" inputmode="numeric" maxlength="12" placeholder="12 अंकों का आधार नंबर">
+              <label>आधार नंबर (12 अंक) <span id="form-aadharNo-req" style="color:#dc2626; font-weight:800;">*</span> <span id="form-aadharNo-badge" style="font-size:11px; margin-left:6px;"></span></label>
+              <input type="text" id="form-aadharNo" class="form-control" inputmode="numeric" maxlength="12" placeholder="12 अंकों का आधार नंबर (अनिवार्य)">
+              <div id="form-aadharNo-dup-warn" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-group">
@@ -1899,7 +1900,7 @@
     </div>
   </div>
 
-  <script src="static_api.js?v=1.8"></script>
-  <script src="app.js?v=5.9"></script>
+  <script src="static_api.js?v=1.9"></script>
+  <script src="app.js?v=6.0"></script>
 </body>
 </html>

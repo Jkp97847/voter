@@ -15,6 +15,9 @@ let searchDebounceTimer = null;
 let currentVoters = [];
 let paginationTotal = 957;
 let formMode = 'add'; // 'add' or 'edit'
+let editingApprovalId = null;
+let editingApprovalItem = null;
+let editingOriginalAadhar = '';
 let currentSlipModalView = 'epic'; // 'epic' | 'slip'
 let currentSlipVoter = null;
 
@@ -1790,8 +1793,19 @@ async function executeBatchPrint() {
 // ============================================================
 function openAddModal() {
   formMode = 'add';
+  editingApprovalId = null;
+  editingApprovalItem = null;
+  editingOriginalAadhar = '';
   const titleEl = document.getElementById('formModalTitle');
   if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-user-plus"></i> नया मतदाता जोड़ें';
+  const reqSpan = document.getElementById('form-aadharNo-req');
+  if (reqSpan) reqSpan.style.display = 'inline';
+  const aWarn = document.getElementById('form-aadharNo-dup-warn');
+  if (aWarn) aWarn.innerHTML = '';
+  const sWarn = document.getElementById('form-sno-dup-warn');
+  if (sWarn) sWarn.innerHTML = '';
+  const eWarn = document.getElementById('form-epic-dup-warn');
+  if (eWarn) eWarn.innerHTML = '';
   
   const form = document.getElementById('voterForm');
   if (form) form.reset();
@@ -1837,8 +1851,14 @@ function openAddModal() {
 
 async function openEditModal(idOrEpic) {
   formMode = 'edit';
+  editingApprovalId = null;
+  editingApprovalItem = null;
   const titleEl = document.getElementById('formModalTitle');
   if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-user-pen"></i> मतदाता विवरण संशोधित करें';
+  const reqSpan = document.getElementById('form-aadharNo-req');
+  if (reqSpan) reqSpan.style.display = 'none';
+  const aWarn = document.getElementById('form-aadharNo-dup-warn');
+  if (aWarn) aWarn.innerHTML = '';
   
   const form = document.getElementById('voterForm');
   if (form) form.reset();
@@ -1874,6 +1894,7 @@ async function openEditModal(idOrEpic) {
     setVal('form-husbandEnglish', v.husbandEnglish ? v.husbandEnglish.toUpperCase() : '');
 
     setVal('form-anubhagNameAddress', v.anubhagNameAddress || '');
+    editingOriginalAadhar = v.aadharNo ? String(v.aadharNo).replace(/\D/g, '') : '';
     setVal('form-aadharNo', v.aadharNo || '');
     setVal('form-photo', v.photo || '');
     setVal('form-doc1', v.doc1 || '');
@@ -1910,7 +1931,87 @@ async function openEditModal(idOrEpic) {
 }
 
 function closeFormModal() {
+  editingApprovalId = null;
+  editingApprovalItem = null;
+  editingOriginalAadhar = '';
   document.getElementById('voterFormModal').style.display = 'none';
+}
+
+function populateFormModalFromVoterObj(v) {
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  setVal('form-id', v.id || v.sno || '');
+  setVal('form-sno', v.sno || '');
+  setVal('form-epic', v.epic || '');
+  setVal('form-houseNo', v.houseNo || '');
+  setVal('form-nameHindi', v.nameHindi || '');
+  setVal('form-nameEnglish', v.nameEnglish ? String(v.nameEnglish).toUpperCase() : '');
+  setVal('form-gender', v.gender || 'पुरुष');
+  setVal('form-voterStatus', v.voterStatus || 'जीवित');
+  setVal('form-dob', v.dob || '');
+  const formCalcAge = calculateAgeFromDob(v.dob);
+  setVal('form-age', (formCalcAge !== null ? formCalcAge : (v.age || '')));
+  setVal('form-mobile1', v.mobile1 ? String(v.mobile1).replace(/\D/g, '').slice(0, 10) : '');
+  setVal('form-mobile2', v.mobile2 ? String(v.mobile2).replace(/\D/g, '').slice(0, 10) : '');
+  setVal('form-fatherHindi', v.fatherHindi || '');
+  setVal('form-fatherEnglish', v.fatherEnglish ? String(v.fatherEnglish).toUpperCase() : '');
+  setVal('form-motherHindi', v.motherHindi || '');
+  setVal('form-motherEnglish', v.motherEnglish ? String(v.motherEnglish).toUpperCase() : '');
+  setVal('form-husbandHindi', v.husbandHindi || '');
+  setVal('form-husbandEnglish', v.husbandEnglish ? String(v.husbandEnglish).toUpperCase() : '');
+  setVal('form-anubhagNameAddress', v.anubhagNameAddress || '');
+  setVal('form-aadharNo', v.aadharNo || '');
+  setVal('form-photo', v.photo || '');
+  setVal('form-doc1', v.doc1 || '');
+  setVal('form-doc2', v.doc2 || '');
+  setVal('form-disability', v.disability || 'No');
+  setVal('form-disabilityType', v.disabilityType || '');
+  setVal('form-disabilityPercent', v.disabilityPercent || '');
+
+  const previewBox = document.getElementById('photo-preview-box');
+  if (previewBox) previewBox.innerHTML = renderOldDocPreviewHTML(v.photo || '', 'मतदाता फोटो (Photo)', v.epic, v.id, 'photo', 'form-photo');
+  const doc1Box = document.getElementById('doc1-preview-box');
+  if (doc1Box) doc1Box.innerHTML = renderOldDocPreviewHTML(v.doc1 || '', 'दस्तावेज़ 1 (Document 1)', v.epic, v.id, 'document1', 'form-doc1');
+  const doc2Box = document.getElementById('doc2-preview-box');
+  if (doc2Box) doc2Box.innerHTML = renderOldDocPreviewHTML(v.doc2 || '', 'दस्तावेज़ 2 (Document 2)', v.epic, v.id, 'document2', 'form-doc2');
+}
+
+function openEditApprovalModal(approvalId) {
+  const item = (approvalAllItems || []).find(a => String(a.id) === String(approvalId));
+  if (!item) {
+    alert('⚠️ Approval अनुरोध नहीं मिला।');
+    return;
+  }
+  editingApprovalId = item.id;
+  editingApprovalItem = item;
+  const isPendingInsert = item.action === 'insert';
+  formMode = isPendingInsert ? 'add' : 'edit';
+  const ref = item.payload || item.beforeData || {};
+  editingOriginalAadhar = (item.beforeData && item.beforeData.aadharNo)
+    ? String(item.beforeData.aadharNo).replace(/\D/g, '')
+    : (ref.aadharNo ? String(ref.aadharNo).replace(/\D/g, '') : '');
+
+  const form = document.getElementById('voterForm');
+  if (form) form.reset();
+  const titleEl = document.getElementById('formModalTitle');
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Approval अनुरोध अपडेट करें (${escapeHtml(item.action.toUpperCase())})`;
+  }
+  const reqSpan = document.getElementById('form-aadharNo-req');
+  if (reqSpan) reqSpan.style.display = isPendingInsert ? 'inline' : 'none';
+
+  populateFormModalFromVoterObj({
+    ...ref,
+    id: isPendingInsert ? '' : (item.targetId || ref.id || '')
+  });
+
+  const submitBtn = document.getElementById('formSubmitBtn');
+  if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Approval अपडेट सेव करें';
+
+  document.getElementById('voterFormModal').style.display = 'flex';
+  ['form-mobile1', 'form-mobile2', 'form-aadharNo', 'form-dob', 'form-sno', 'form-epic'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.dispatchEvent(new Event('input'));
+  });
 }
 
 function parseOptionalSnoInput(el) {
@@ -1949,6 +2050,12 @@ async function handleFormSubmit(event) {
     return;
   }
   const faadh = document.getElementById('form-aadharNo').value.replace(/\D/g, '');
+  const isNewInsertFlow = (formMode === 'add' && (!editingApprovalItem || editingApprovalItem.action === 'insert'));
+  if (isNewInsertFlow && !faadh) {
+    alert('⚠️ बिना आधार नंबर के नया मतदाता नहीं जोड़ा जा सकता! कृपया 12 अंकों का आधार नंबर दर्ज करें।');
+    document.getElementById('form-aadharNo').focus();
+    return;
+  }
   if (faadh && faadh.length !== 12) {
     alert(`⚠️ आधार नंबर पूरे 12 अंकों का होना चाहिए! (आपने ${faadh.length} अंक लिखे हैं)`);
     document.getElementById('form-aadharNo').focus();
@@ -1994,8 +2101,15 @@ async function handleFormSubmit(event) {
   };
 
   try {
-    const isEdit = (formMode === 'edit' && id);
-    const { snoDup, epicDup } = await findDuplicateSnoOrEpic({ sno: payload.sno, epic: payload.epic, excludeId: isEdit ? id : '' });
+    const isEditingPendingApproval = Boolean(editingApprovalId && editingApprovalItem);
+    const isEdit = !isNewInsertFlow && Boolean(id);
+    const excludeVoterId = isNewInsertFlow ? '' : (isEditingPendingApproval ? (editingApprovalItem.targetId || id) : id);
+    const { snoDup, epicDup, aadharDup } = await findDuplicateSnoOrEpic({
+      sno: payload.sno,
+      epic: payload.epic,
+      aadharNo: payload.aadharNo,
+      excludeId: excludeVoterId
+    });
     if (snoDup) {
       alert(`⚠️ डुप्लीकेट एंट्री चेतावनी! S.No. ${payload.sno} पहले से "${snoDup.nameHindi || snoDup.nameEnglish || ''}" (EPIC: ${snoDup.epic || '-'}) पर दर्ज है। कृपया अलग S.No. दर्ज करें या खाली छोड़ें।`);
       document.getElementById('form-sno')?.focus();
@@ -2006,6 +2120,47 @@ async function handleFormSubmit(event) {
       document.getElementById('form-epic')?.focus();
       return;
     }
+    if (aadharDup && (isNewInsertFlow || payload.aadharNo !== editingOriginalAadhar)) {
+      alert(`⚠️ डुप्लीकेट आधार चेतावनी! आधार नंबर "${payload.aadharNo}" पहले से क्र.सं. ${aadharDup.sno || 'Null'} ("${aadharDup.nameHindi || aadharDup.nameEnglish || ''}") पर दर्ज है। डुप्लीकेट आधार एंट्री मान्य नहीं है!`);
+      document.getElementById('form-aadharNo')?.focus();
+      return;
+    }
+
+    if (isEditingPendingApproval) {
+      const confirmed = await askActionConfirmation({
+        title: 'Approval अनुरोध अपडेट की पुष्टि करें',
+        headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
+        okText: 'हाँ, Approval अनुरोध अपडेट करें',
+        okBtnClass: 'btn btn-primary',
+        bodyHtml: `
+          <div style="font-weight:700; margin-bottom:8px;">क्या आप इस पेंडिंग Approval अनुरोध के विवरण अपडेट करना चाहते हैं?</div>
+          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:13px;">
+            <div><b>S.No.:</b> ${escapeHtml(payload.sno || 'Null')} &nbsp;|&nbsp; <b>EPIC:</b> ${escapeHtml(payload.epic || 'Null')}</div>
+            <div><b>नाम:</b> ${escapeHtml(payload.nameHindi || '-')} &nbsp;|&nbsp; <b>Aadhaar:</b> ${escapeHtml(payload.aadharNo || '-')}</div>
+          </div>
+        `
+      });
+      if (!confirmed) return;
+
+      const res = await fetch(`/api/approvals/${encodeURIComponent(editingApprovalId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: editingApprovalItem.action === 'delete' ? 'update' : editingApprovalItem.action,
+          payload
+        })
+      });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Server error');
+      }
+      closeFormModal();
+      await fetchStats();
+      await initApprovalPage();
+      alert('✅ Approval अनुरोध सफलतापूर्वक अपडेट हो गया! अब आप Approve कर सकते हैं।');
+      return;
+    }
+
     const confirmed = await askActionConfirmation({
       title: isEdit ? 'संशोधन की पुष्टि करें (Confirm Update)' : 'नया मतदाता जोड़ने की पुष्टि करें (Confirm Insert)',
       headerBg: isEdit ? 'linear-gradient(135deg, #1d4ed8, #0284c7)' : 'linear-gradient(135deg, #15803d, #16a34a)',
@@ -4577,6 +4732,17 @@ async function verifSaveVoter(e) {
   };
 
   try {
+    if (payload.aadharNo) {
+      const origAadh = currentVerifVoter && currentVerifVoter.aadharNo ? String(currentVerifVoter.aadharNo).replace(/\D/g, '') : '';
+      if (payload.aadharNo !== origAadh) {
+        const { aadharDup } = await findDuplicateSnoOrEpic({ aadharNo: payload.aadharNo, excludeId: id });
+        if (aadharDup) {
+          alert(`⚠️ डुप्लीकेट आधार चेतावनी! आधार नंबर "${payload.aadharNo}" पहले से क्र.सं. ${aadharDup.sno || 'Null'} ("${aadharDup.nameHindi || aadharDup.nameEnglish || ''}") पर दर्ज है।`);
+          document.getElementById('verif-aadharNo')?.focus();
+          return false;
+        }
+      }
+    }
     const confirmed = await askActionConfirmation({
       title: 'सत्यापन संशोधन पुष्टि (Confirm Update)',
       headerBg: 'linear-gradient(135deg, #1d4ed8, #0284c7)',
@@ -4844,37 +5010,46 @@ async function importBackupBundle() {
 }
 
 // ============================================================
-// LIVE S.NO. & EPIC DUPLICATE WARNING CHECKER
+// LIVE S.NO., EPIC & AADHAAR DUPLICATE WARNING CHECKER
 // ============================================================
-async function findDuplicateSnoOrEpic({ sno, epic, excludeId }) {
+async function findDuplicateSnoOrEpic({ sno, epic, aadharNo, excludeId }) {
   const list = await loadAllVotersForList();
   const sId = excludeId ? String(excludeId) : '';
   const cleanEpic = epic ? String(epic).replace(/\s+/g, '').toUpperCase() : '';
   const cleanSno = (sno !== null && sno !== undefined && String(sno).trim() !== '') ? parseInt(sno, 10) : null;
+  const cleanAadhar = aadharNo ? String(aadharNo).replace(/\D/g, '') : '';
 
   let snoDup = null;
   let epicDup = null;
+  let aadharDup = null;
   if (cleanSno !== null && Number.isInteger(cleanSno) && cleanSno >= 1) {
     snoDup = list.find(v => v.sno !== null && v.sno !== undefined && parseInt(v.sno, 10) === cleanSno && String(v.id) !== sId) || null;
   }
   if (cleanEpic) {
     epicDup = list.find(v => v.epic && String(v.epic).trim().toUpperCase() === cleanEpic && String(v.id) !== sId) || null;
   }
-  return { snoDup, epicDup };
+  if (cleanAadhar.length === 12) {
+    aadharDup = list.find(v => v.aadharNo && String(v.aadharNo).replace(/\D/g, '') === cleanAadhar && String(v.id) !== sId) || null;
+  }
+  return { snoDup, epicDup, aadharDup };
 }
 
 function initLiveDuplicateChecks() {
   const pairs = [
-    { snoId: 'form-sno', epicId: 'form-epic', idEl: 'form-id', snoWarn: 'form-sno-dup-warn', epicWarn: 'form-epic-dup-warn' }
+    { snoId: 'form-sno', epicId: 'form-epic', aadharId: 'form-aadharNo', idEl: 'form-id', snoWarn: 'form-sno-dup-warn', epicWarn: 'form-epic-dup-warn', aadharWarn: 'form-aadharNo-dup-warn' }
   ];
-  pairs.forEach(({ snoId, epicId, idEl, snoWarn, epicWarn }) => {
+  pairs.forEach(({ snoId, epicId, aadharId, idEl, snoWarn, epicWarn, aadharWarn }) => {
     const snoEl = document.getElementById(snoId);
     const epicEl = document.getElementById(epicId);
+    const aadharEl = document.getElementById(aadharId);
     const runCheck = async () => {
-      const exId = document.getElementById(idEl)?.value || '';
-      const { snoDup, epicDup } = await findDuplicateSnoOrEpic({
+      const exId = (editingApprovalItem && editingApprovalItem.action === 'insert')
+        ? ''
+        : (editingApprovalItem ? (editingApprovalItem.targetId || '') : (document.getElementById(idEl)?.value || ''));
+      const { snoDup, epicDup, aadharDup } = await findDuplicateSnoOrEpic({
         sno: snoEl ? snoEl.value : null,
         epic: epicEl ? epicEl.value : null,
+        aadharNo: aadharEl ? aadharEl.value : null,
         excludeId: exId
       });
       const sw = document.getElementById(snoWarn);
@@ -4897,9 +5072,20 @@ function initLiveDuplicateChecks() {
           ew.innerHTML = '';
         }
       }
+      const aw = document.getElementById(aadharWarn);
+      if (aw && aadharEl) {
+        if (aadharDup) {
+          aadharEl.style.borderColor = '#dc2626';
+          aw.innerHTML = `<span style="color:#dc2626;"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate Aadhaar! पहले से क्र.सं. <b>${escapeHtml(aadharDup.sno || 'Null')}</b> (${escapeHtml(aadharDup.nameHindi || aadharDup.nameEnglish || '')}) पर दर्ज है।</span>`;
+        } else {
+          aadharEl.style.borderColor = '';
+          aw.innerHTML = '';
+        }
+      }
     };
     if (snoEl) { snoEl.addEventListener('input', runCheck); snoEl.addEventListener('blur', runCheck); }
     if (epicEl) { epicEl.addEventListener('input', runCheck); epicEl.addEventListener('blur', runCheck); }
+    if (aadharEl) { aadharEl.addEventListener('input', runCheck); aadharEl.addEventListener('blur', runCheck); }
   });
 }
 
@@ -5053,6 +5239,9 @@ function renderApprovalTable() {
         <td style="font-size:11.5px; color:#475569; white-space:nowrap;">${escapeHtml(reqTime)}</td>
         <td class="no-print" style="white-space:nowrap;">
           <div class="action-btns">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openEditApprovalModal('${safeId}')" style="font-weight:700;" title="Approve करने से पहले विवरण अपडेट करें">
+              <i class="fa-solid fa-pen-to-square"></i> Update
+            </button>
             <button type="button" class="btn btn-success btn-sm" onclick="approveSingleItem('${safeId}')" style="font-weight:700;" title="Approve कर डेटाबेस में लागू करें">
               <i class="fa-solid fa-check"></i> Approve
             </button>
