@@ -1300,7 +1300,7 @@
     "houseNo": "79",
     "photo": "/photo/YHD1896612.jpg",
     "nameHindi": "मोहम्मद आदिल",
-    "nameEnglish": "MOHAMMAD ADIL",
+    "nameEnglish": "MOHAMMAD AADIL",
     "dob": "01/01/2007",
     "gender": "पुरुष",
     "fatherHindi": "मोहम्मद ख़ालिद मुवाल",
@@ -1319,7 +1319,9 @@
     "mobile1": null,
     "mobile2": "9887395834",
     "age": 19,
-    "voterStatus": "जीवित"
+    "voterStatus": "जीवित",
+    "doc1": null,
+    "doc2": null
   },
   {
     "id": "voter_46",
@@ -10469,8 +10471,8 @@
     "nameEnglish": "MONA",
     "dob": "01/01/2001",
     "gender": "महिला",
-    "fatherHindi": null,
-    "fatherEnglish": null,
+    "fatherHindi": "हरि राम",
+    "fatherEnglish": "HARI RAM",
     "motherHindi": null,
     "motherEnglish": null,
     "husbandHindi": "कृष्ण",
@@ -10478,14 +10480,16 @@
     "husbandEpic": null,
     "anubhag": 3,
     "anubhagNameAddress": "3-हरिजनो के कुऐं से दक्षिण बस्ती,वार्ड नं॰ 24 राजलदेसर",
-    "aadharNo": null,
+    "aadharNo": "326365663232",
     "disability": "No",
     "disabilityType": null,
     "disabilityPercent": null,
-    "mobile1": null,
+    "mobile1": "9799137437",
     "mobile2": "9799137437",
     "age": 25,
-    "voterStatus": "जीवित"
+    "voterStatus": "जीवित",
+    "doc1": null,
+    "doc2": null
   },
   {
     "id": "voter_347",

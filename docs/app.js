@@ -2783,6 +2783,7 @@ function switchMainTab(tab) {
 // TOP ACTION LOOKUP MODAL (Update / Delete / EPIC Print)
 // ============================================================
 let currentTopActionMode = 'edit'; // 'edit' | 'delete' | 'slip'
+let lastTopActionMatches = [];
 
 function openTopActionModal(mode) {
   currentTopActionMode = mode;
@@ -2808,10 +2809,10 @@ function openTopActionModal(mode) {
   }
 
   modal.style.display = 'flex';
+  allVotersListCache = null; // Ensure fresh list including newly added/edited voters
   if (input) {
-    const prefill = currentQuickVoter ? String(currentQuickVoter.sno || '') : '';
-    input.value = prefill;
-    handleTopActionSearch(prefill);
+    input.value = '';
+    handleTopActionSearch('');
     setTimeout(() => input.focus(), 60);
   }
 }
@@ -2821,37 +2822,98 @@ function closeTopActionModal() {
   if (modal) modal.style.display = 'none';
 }
 
+function submitTopActionFirstMatch() {
+  if (lastTopActionMatches && lastTopActionMatches.length > 0) {
+    const first = lastTopActionMatches[0];
+    const targetId = first.id || first.epic || first.sno;
+    if (targetId !== undefined && targetId !== null) {
+      executeTopActionOnVoter(String(targetId), false);
+    }
+  }
+}
+
 async function handleTopActionSearch(val) {
   const resBox = document.getElementById('topActionResults');
   if (!resBox) return;
   const voters = await loadAllVotersForList();
-  const q = (val || '').trim();
-  let list = [];
+  const raw = typeof normalizeDigits === 'function' ? normalizeDigits(String(val || '')) : String(val || '');
+  const q = raw.trim();
+  let matched = [];
 
   if (!q) {
-    list = voters.slice(0, 8);
+    matched = voters.slice(0, 12);
   } else {
     const qLow = q.toLowerCase();
     const qClean = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const qDigits = q.replace(/\D/g, '');
+    const seen = new Set();
+    const pushUnique = (v) => {
+      const k = String(v.id || '') + '|' + String(v.epic || '') + '|' + String(v.sno || '');
+      if (!seen.has(k)) {
+        seen.add(k);
+        matched.push(v);
+      }
+    };
+
+    // 1. Exact S.No. match
     if (/^\d{1,4}$/.test(q)) {
       const sNum = parseInt(q, 10);
-      const exactSno = voters.find(v => v.sno === sNum);
-      if (exactSno) list.push(exactSno);
+      voters.filter(v => v.sno === sNum).forEach(pushUnique);
     }
+
+    // 2. Exact clean EPIC / Voter ID match
+    if (qClean) {
+      voters.forEach(v => {
+        const ep = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (ep && ep === qClean) pushUnique(v);
+      });
+    }
+
+    // 3. EPIC endsWith or contains query / digits (e.g. typing last digits or partial Voter ID)
+    if (qClean) {
+      voters.forEach(v => {
+        const ep = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (ep && ep.endsWith(qClean)) pushUnique(v);
+      });
+      voters.forEach(v => {
+        const ep = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (ep && ep.includes(qClean)) pushUnique(v);
+      });
+    }
+
+    // 4. Mobile 1 / Mobile 2 / Aadhaar / H_No / S.No. partial match & Name / Relation match
     voters.forEach(v => {
-      if (list.includes(v)) return;
-      const ep = (v.epic || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (matched.length >= 40) return;
+      const snoStr = (v.sno !== null && v.sno !== undefined) ? String(v.sno) : '';
+      const m1 = String(v.mobile1 || '').replace(/\D/g, '');
+      const m2 = String(v.mobile2 || '').replace(/\D/g, '');
+      const aadh = String(v.aadharNo || '').replace(/\D/g, '');
+      const hno = String(v.houseNo || '').toLowerCase();
       const nh = (v.nameHindi || '').toLowerCase();
       const ne = (v.nameEnglish || '').toLowerCase();
-      if ((qClean && ep.includes(qClean)) || nh.includes(qLow) || ne.includes(qLow) || String(v.sno).includes(q)) {
-        list.push(v);
+      const fh = (v.fatherHindi || '').toLowerCase();
+      const fe = (v.fatherEnglish || '').toLowerCase();
+      const hh = (v.husbandHindi || '').toLowerCase();
+
+      if (
+        (qDigits && (snoStr.includes(qDigits) || m1.includes(qDigits) || m2.includes(qDigits) || aadh.includes(qDigits))) ||
+        hno.includes(qLow) ||
+        nh.includes(qLow) ||
+        ne.includes(qLow) ||
+        fh.includes(qLow) ||
+        fe.includes(qLow) ||
+        hh.includes(qLow)
+      ) {
+        pushUnique(v);
       }
     });
-    list = list.slice(0, 12);
   }
 
-  if (list.length === 0) {
-    resBox.innerHTML = '<div style="color:#dc2626; text-align:center; padding:14px; font-weight:600;">कोई मतदाता नहीं मिला।</div>';
+  lastTopActionMatches = matched;
+  const displayList = matched.slice(0, 25);
+
+  if (displayList.length === 0) {
+    resBox.innerHTML = '<div style="color:#dc2626; text-align:center; padding:14px; font-weight:700; background:#fef2f2; border:1px solid #fecaca; border-radius:8px;"><i class="fa-solid fa-circle-exclamation"></i> कोई मतदाता नहीं मिला — कृपया EPIC के अंक, क्रमांक या नाम जांचें।</div>';
     return;
   }
 
@@ -2861,11 +2923,22 @@ async function handleTopActionSearch(val) {
       ? { cls: 'btn-danger', icon: 'fa-trash-can', text: 'Delete' }
       : { cls: 'btn-warning', icon: 'fa-print', text: 'EPIC Print' };
 
-  resBox.innerHTML = list.map(v => {
-    const safeId = (v.id || v.sno).toString().replace(/'/g, "\\'");
+  const countBanner = q
+    ? `<div style="font-size:12px; font-weight:800; color:#1e3a8a; background:#eff6ff; padding:5px 10px; border-radius:6px; border:1px solid #bfdbfe;">
+         <i class="fa-solid fa-list-check"></i> "${escapeHtml(q)}" के लिए <b>${matched.length}</b> मिलान मिले${matched.length > 25 ? ' (शीर्ष 25 दिख रहे हैं)' : ''} — नीचे से चुनें:
+       </div>`
+    : `<div style="font-size:12px; font-weight:700; color:#475569; padding:2px 4px;">
+         कुल ${voters.length} मतदाता उपलब्ध हैं — नंबर, EPIC ID या नाम लिखते ही नीचे मिलान सूची दिखेगी:
+       </div>`;
+
+  const rowsHtml = displayList.map(v => {
+    const rawTarget = (v.id !== undefined && v.id !== null && String(v.id) !== '') ? String(v.id) : (v.epic || String(v.sno || ''));
+    const safeId = rawTarget.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const photoSrc = getVoterPhotoUrl(v);
+    const mobDisp = [v.mobile1, v.mobile2].filter(Boolean).join(', ') || '-';
     const actionBtns = currentTopActionMode === 'slip'
       ? `
-        <div style="display:flex; gap:6px; flex-shrink:0;">
+        <div style="display:flex; gap:6px; flex-shrink:0;" onclick="event.stopPropagation()">
           <button type="button" class="btn btn-sm btn-secondary" onclick="executeTopActionOnVoter('${safeId}', false)" style="white-space:nowrap; font-weight:700;" title="EPIC कार्ड देखें">
             <i class="fa-solid fa-eye"></i> देखें
           </button>
@@ -2875,25 +2948,30 @@ async function handleTopActionSearch(val) {
         </div>
       `
       : `
-        <button type="button" class="btn btn-sm ${btnMeta.cls}" onclick="executeTopActionOnVoter('${safeId}', false)" style="white-space:nowrap; font-weight:700;">
+        <button type="button" class="btn btn-sm ${btnMeta.cls}" onclick="event.stopPropagation(); executeTopActionOnVoter('${safeId}', false)" style="white-space:nowrap; font-weight:700;">
           <i class="fa-solid ${btnMeta.icon}"></i> ${btnMeta.text}
         </button>
       `;
     return `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc;">
-      <div style="min-width:0;">
-        <div style="font-weight:800; color:#0f172a; font-size:14px;">
-          <span style="background:#1e3a8a; color:white; padding:1px 7px; border-radius:4px; font-size:12px; margin-right:6px;">क्र. ${v.sno}</span>
-          ${v.nameHindi || '-'} <span style="font-weight:500; color:#475569; font-size:12px;">(${v.nameEnglish || '-'})</span>
-        </div>
-        <div style="font-size:12px; color:#64748b; margin-top:3px;">
-          EPIC: <b style="color:#1e3a8a;">${v.epic || '-'}</b> | मकान: ${v.houseNo || '-'} | पिता/पति: ${v.fatherHindi || v.husbandHindi || '-'}
+    <div onclick="executeTopActionOnVoter('${safeId}', false)" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 11px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; transition:all 0.15s;" onmouseover="this.style.background='#eff6ff'; this.style.borderColor='#60a5fa';" onmouseout="this.style.background='#f8fafc'; this.style.borderColor='#cbd5e1';">
+      <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+        <img src="${photoSrc}" onerror="this.onerror=null;this.src=OFFLINE_PHOTO_FALLBACK;" style="width:36px; height:42px; object-fit:cover; border-radius:5px; border:1px solid #cbd5e1; flex-shrink:0;">
+        <div style="min-width:0;">
+          <div style="font-weight:800; color:#0f172a; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            <span style="background:#1e3a8a; color:white; padding:1px 6px; border-radius:4px; font-size:11.5px; margin-right:5px;">S.No. ${v.sno || '-'}</span>
+            ${escapeHtml(v.nameHindi || '-')} <span style="font-weight:600; color:#475569; font-size:12px;">(${escapeHtml(v.nameEnglish || '-')})</span>
+          </div>
+          <div style="font-size:12px; color:#475569; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            EPIC: <b style="color:#0369a1; font-family:monospace;">${escapeHtml(v.epic || '-')}</b> | H_No: <b>${escapeHtml(v.houseNo || '-')}</b> | Mob: <b>${escapeHtml(mobDisp)}</b>
+          </div>
         </div>
       </div>
       ${actionBtns}
     </div>
   `;
   }).join('');
+
+  resBox.innerHTML = countBanner + rowsHtml;
 }
 
 async function executeTopActionOnVoter(idOrSno, autoPrint = false) {
@@ -2904,8 +2982,8 @@ async function executeTopActionOnVoter(idOrSno, autoPrint = false) {
     openVoterSlip(idOrSno, 'epic', autoPrint);
   } else if (currentTopActionMode === 'delete') {
     const voters = await loadAllVotersForList();
-    const v = voters.find(x => String(x.id) === String(idOrSno) || String(x.sno) === String(idOrSno));
-    if (v) openDeleteModal(v.id || v.sno, v.nameHindi || v.nameEnglish, v.epic);
+    const v = voters.find(x => String(x.id) === String(idOrSno) || String(x.sno) === String(idOrSno) || (x.epic && String(x.epic).toUpperCase() === String(idOrSno).toUpperCase()));
+    if (v) openDeleteModal(v.id || v.epic || v.sno, v.nameHindi || v.nameEnglish, v.epic);
   }
 }
 
@@ -2927,7 +3005,7 @@ async function loadAllVotersForList() {
       return [];
     }
   }
-  return currentVoterListFiltered;
+  return allVotersListCache;
 }
 
 async function initVoterListPage() {

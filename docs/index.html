@@ -1730,9 +1730,9 @@
         </div>
 
         <label style="display: block; font-weight: 700; color: #1e293b; margin-bottom: 6px; font-size: 14px;">
-          मतदाता क्रमांक (S.No.), EPIC नंबर या नाम लिखें:
+          EPIC / Voter ID (या अंतिम अंक), क्रमांक (S.No.), मोबाइल या नाम टाइप करें:
         </label>
-        <input type="text" id="topActionSearchInput" class="form-control" placeholder="उदा. 1 या YHD1412378 या नाम..." oninput="handleTopActionSearch(this.value)" style="font-size: 16px; font-weight: 600; border: 2px solid #93c5fd;">
+        <input type="text" id="topActionSearchInput" class="form-control" placeholder="उदा. YHD1412378, 2378, 343, मोबाइल या नाम..." oninput="handleTopActionSearch(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitTopActionFirstMatch(); }" style="font-size: 16px; font-weight: 700; border: 2px solid #93c5fd;">
 
         <div id="topActionResults" style="margin-top: 12px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
           <div style="color: #64748b; font-size: 13px; text-align: center; padding: 14px;">
@@ -1900,6 +1900,6 @@
   </div>
 
   <script src="static_api.js?v=1.8"></script>
-  <script src="app.js?v=5.8"></script>
+  <script src="app.js?v=5.9"></script>
 </body>
 </html>
