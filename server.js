@@ -661,7 +661,11 @@ app.get('/api/stats', (req, res) => {
   const sections = [...new Set(voters.map(v => v.anubhag).filter(Boolean))].sort((a,b) => String(a).localeCompare(String(b)));
   const withMobile = voters.filter(v => Boolean(v.mobile1 || v.mobile2)).length;
   const withAadhar = voters.filter(v => Boolean(v.aadharNo)).length;
-  const dead = voters.filter(v => (v.voterStatus || '') === 'मृत').length;
+  const isDeadStatus = (st) => {
+    const s = String(st || '').trim().toLowerCase();
+    return s === 'मृत' || s === 'dead';
+  };
+  const dead = voters.filter(v => isDeadStatus(v.voterStatus)).length;
   const alive = voters.length - dead;
   const withPhoto = voters.filter(v => Boolean(v.photo)).length;
   const withDoc1 = voters.filter(v => Boolean(v.doc1)).length;
@@ -727,7 +731,8 @@ function filterVotersList(list, query) {
         String(v.anubhagNameAddress || '').toLowerCase().includes(q) ||
         String(v.photo || '').toLowerCase().includes(q) ||
         String(v.doc1 || '').toLowerCase().includes(q) ||
-        String(v.doc2 || '').toLowerCase().includes(q)
+        String(v.doc2 || '').toLowerCase().includes(q) ||
+        String(v.remark || '').toLowerCase().includes(q)
       );
     });
   }
@@ -752,10 +757,19 @@ function filterVotersList(list, query) {
     voters = voters.filter(v => !v.aadharNo);
   }
   if (status && status !== 'all') {
-    if (status === 'मृत') {
-      voters = voters.filter(v => (v.voterStatus || '') === 'मृत');
-    } else if (status === 'जीवित') {
-      voters = voters.filter(v => (v.voterStatus || 'जीवित') !== 'मृत');
+    const reqS = String(status).trim().toLowerCase();
+    const isReqDead = (reqS === 'मृत' || reqS === 'dead');
+    const isReqAlive = (reqS === 'जीवित' || reqS === 'alive');
+    if (isReqDead) {
+      voters = voters.filter(v => {
+        const s = String(v.voterStatus || '').trim().toLowerCase();
+        return s === 'मृत' || s === 'dead';
+      });
+    } else if (isReqAlive) {
+      voters = voters.filter(v => {
+        const s = String(v.voterStatus || 'जीवित').trim().toLowerCase();
+        return s !== 'मृत' && s !== 'dead';
+      });
     }
   }
   if (docStatus && docStatus !== 'all') {
@@ -866,6 +880,32 @@ function findVoterIndex(voters, id) {
   );
 }
 
+function resolveSectionByHouseNoServer(voters, houseNo) {
+  const raw = String(houseNo || '').trim();
+  if (!raw || !Array.isArray(voters)) return null;
+  const norm = (h) => String(h || '').trim().toLowerCase().replace(/\s+/g, '')
+    .replace(/^(\d+)k$/, '$1क').replace(/^(\d+)a$/, '$1अ').replace(/^(\d+)b$/, '$1ब');
+  const targetNorm = norm(raw);
+  let matches = voters.filter(v => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && String(v.houseNo || '').trim().toLowerCase() === raw.toLowerCase());
+  if (matches.length === 0) {
+    matches = voters.filter(v => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && norm(v.houseNo) === targetNorm);
+  }
+  if (matches.length === 0) {
+    const bm = raw.match(/^(\d+)/);
+    if (bm) {
+      matches = voters.filter(v => {
+        if (!v.anubhagNameAddress || !String(v.anubhagNameAddress).trim()) return false;
+        const vm = String(v.houseNo || '').trim().match(/^(\d+)/);
+        return vm && vm[1] === bm[1];
+      });
+    }
+  }
+  if (matches.length === 0) return null;
+  const addr = String(matches[0].anubhagNameAddress).trim();
+  const m = addr.match(/^(\d+)/);
+  return { anubhagNameAddress: addr, anubhag: m ? parseInt(m[1], 10) : (matches[0].anubhag || null) };
+}
+
 function prepareInsertVoter(voters, body, pendingList = [], excludeApprovalId = null) {
   const parsedSno = parseOptionalSno(body.sno);
   if (!parsedSno.valid) {
@@ -915,6 +955,20 @@ function prepareInsertVoter(voters, body, pendingList = [], excludeApprovalId = 
     if (calc !== null) age = calc;
   }
 
+  let finalAnubhagAddr = (body.anubhagNameAddress || '').trim();
+  let finalAnubhag = body.anubhag !== undefined && body.anubhag !== null && body.anubhag !== '' ? parseInt(body.anubhag, 10) : null;
+  if (!finalAnubhagAddr && body.houseNo) {
+    const resolvedSec = resolveSectionByHouseNoServer(voters, body.houseNo);
+    if (resolvedSec) {
+      finalAnubhagAddr = resolvedSec.anubhagNameAddress;
+      if (!finalAnubhag) finalAnubhag = resolvedSec.anubhag;
+    }
+  }
+  if (!finalAnubhag && finalAnubhagAddr) {
+    const m = finalAnubhagAddr.match(/^(\d+)/);
+    if (m) finalAnubhag = parseInt(m[1], 10);
+  }
+
   const newVoter = {
     id: body.id || `voter_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
     sno: reqSno,
@@ -937,12 +991,14 @@ function prepareInsertVoter(voters, body, pendingList = [], excludeApprovalId = 
     husbandHindi: body.husbandHindi || null,
     husbandEnglish: body.husbandEnglish ? body.husbandEnglish.trim().toUpperCase() : null,
     husbandEpic: body.husbandEpic ? body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null,
-    anubhagNameAddress: body.anubhagNameAddress || '',
+    anubhag: finalAnubhag,
+    anubhagNameAddress: finalAnubhagAddr,
     aadharNo: body.aadharNo ? String(body.aadharNo).replace(/\D/g, '').slice(0, 12) || null : null,
     voterStatus: body.voterStatus || 'जीवित',
     disability: body.disability || 'No',
     disabilityType: body.disabilityType || null,
-    disabilityPercent: body.disabilityPercent || null
+    disabilityPercent: body.disabilityPercent || null,
+    remark: body.remark !== undefined ? String(body.remark || '').trim() : ''
   };
   return { voter: newVoter };
 }
@@ -1006,11 +1062,28 @@ function prepareUpdateVoter(voters, id, body, pendingList = [], excludeApprovalI
     cleanAadhar = rawAadh || null;
   }
 
+  let updAnubhagAddr = body.anubhagNameAddress !== undefined ? String(body.anubhagNameAddress || '').trim() : (existing.anubhagNameAddress || '');
+  let updAnubhag = body.anubhag !== undefined && body.anubhag !== null && body.anubhag !== '' ? parseInt(body.anubhag, 10) : (existing.anubhag || null);
+  const effHouse = body.houseNo !== undefined ? body.houseNo : existing.houseNo;
+  if (!updAnubhagAddr && effHouse) {
+    const resolvedSec = resolveSectionByHouseNoServer(voters, effHouse);
+    if (resolvedSec) {
+      updAnubhagAddr = resolvedSec.anubhagNameAddress;
+      if (!updAnubhag) updAnubhag = resolvedSec.anubhag;
+    }
+  }
+  if (!updAnubhag && updAnubhagAddr) {
+    const m = updAnubhagAddr.match(/^(\d+)/);
+    if (m) updAnubhag = parseInt(m[1], 10);
+  }
+
   const updated = {
     ...existing,
     ...body,
     sno: updatedSno,
     epic: updatedEpic,
+    anubhag: updAnubhag,
+    anubhagNameAddress: updAnubhagAddr,
     dob: cleanDob !== undefined ? (cleanDob || null) : existing.dob,
     nameEnglish: body.nameEnglish !== undefined ? (body.nameEnglish ? body.nameEnglish.trim().toUpperCase() : null) : existing.nameEnglish,
     fatherEnglish: body.fatherEnglish !== undefined ? (body.fatherEnglish ? body.fatherEnglish.trim().toUpperCase() : null) : existing.fatherEnglish,
@@ -1024,7 +1097,8 @@ function prepareUpdateVoter(voters, id, body, pendingList = [], excludeApprovalI
     age,
     voterStatus: body.voterStatus !== undefined ? body.voterStatus : (existing.voterStatus || 'जीवित'),
     husbandEpic: body.husbandEpic !== undefined ? (body.husbandEpic ? body.husbandEpic.replace(/\s+/g, '').toUpperCase() : null) : existing.husbandEpic,
-    disability: body.disability || existing.disability || 'No'
+    disability: body.disability || existing.disability || 'No',
+    remark: body.remark !== undefined ? String(body.remark || '').trim() : (existing.remark || '')
   };
   return { index, existing, voter: updated };
 }
@@ -1038,7 +1112,8 @@ function computeChangedFields(beforeObj, afterObj) {
     ['motherHindi', 'माता (HI)'], ['motherEnglish', 'Mother (EN)'],
     ['husbandHindi', 'पति (HI)'], ['husbandEnglish', 'Husband (EN)'],
     ['anubhagNameAddress', 'अनुभाग'], ['photo', 'Photo'], ['doc1', 'Document 1'], ['doc2', 'Document 2'],
-    ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %']
+    ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %'],
+    ['remark', 'Remark']
   ];
   const diffs = [];
   for (const [k, label] of fields) {

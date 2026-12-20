@@ -7,7 +7,7 @@
   <!-- Local Offline FontAwesome Assets -->
   <link rel="stylesheet" href="fa/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=5.1">
+  <link rel="stylesheet" href="style.css?v=5.2">
   <!-- Local Offline QRCode.js and Transliterate.js -->
   <script src="qrcode.min.js"></script>
   <script src="transliterate.js?v=3.1"></script>
@@ -173,14 +173,14 @@
         </div>
         <div class="stat-icon" style="color: #7c3aed;"><i class="fa-solid fa-id-card-clip"></i></div>
       </div>
-      <div class="stat-card" onclick="if(document.getElementById('filterStatus')){ document.getElementById('filterStatus').value='जीवित'; applyFilters(); }" title="क्लिक करके जीवित मतदाता देखें" style="cursor: pointer; border-left: 4px solid #16a34a;">
+      <div class="stat-card" onclick="quickFilter('alive')" title="क्लिक करके जीवित मतदाता देखें" style="cursor: pointer; border-left: 4px solid #16a34a;">
         <div class="stat-info">
           <h3>जीवित मतदाता (Alive)</h3>
           <div class="stat-num" id="stat-alive" style="color: #16a34a;">0</div>
         </div>
         <div class="stat-icon" style="color: #16a34a;"><i class="fa-solid fa-user-check"></i></div>
       </div>
-      <div class="stat-card" onclick="if(document.getElementById('filterStatus')){ document.getElementById('filterStatus').value='मृत'; applyFilters(); }" title="क्लिक करके मृत मतदाता देखें" style="cursor: pointer; border-left: 4px solid #dc2626;">
+      <div class="stat-card" onclick="quickFilter('dead')" title="क्लिक करके मृत मतदाता देखें" style="cursor: pointer; border-left: 4px solid #dc2626;">
         <div class="stat-info">
           <h3>मृत मतदाता (Dead)</h3>
           <div class="stat-num" id="stat-dead" style="color: #dc2626;">0</div>
@@ -373,6 +373,9 @@
                 </th>
                 <th onclick="handleSort('disabilityPercent')" data-col="disabilityPercent">
                   <div class="th-content"><span>Disability %</span><span class="sort-indicator">↕</span></div>
+                </th>
+                <th onclick="handleSort('remark')" data-col="remark">
+                  <div class="th-content"><span>Remark</span><span class="sort-indicator">↕</span></div>
                 </th>
                 <th class="no-print">Actions</th>
               </tr>
@@ -1089,6 +1092,10 @@
                   <label>अनुभाग (Section):</label>
                   <input type="text" id="verif-anubhag" class="form-control" readonly style="background: #f1f5f9;">
                 </div>
+                <div class="verif-field" style="grid-column: span 2;">
+                  <label style="color: #92400e; font-weight: 700;"><i class="fa-solid fa-comment-dots"></i> Remark / टिप्पणी (Message):</label>
+                  <input type="text" id="verif-remark" class="form-control" placeholder="मतदाता के लिए कोई संदेश या टिप्पणी लिखें...">
+                </div>
 
               </div>
 
@@ -1495,8 +1502,9 @@
             <div class="form-section-title">3. अनुभाग का नाम व पता (Section)</div>
 
             <div class="form-group full-width">
-              <label>अनुभाग का नाम व पता</label>
-              <input type="text" id="form-anubhagNameAddress" class="form-control" value="1-मोहन लाल बारूपाल के धर के पास,वार्ड नं॰ 27 राजलदेसर">
+              <label>अनुभाग का नाम व पता <span style="font-size:11px; color:#0284c7; font-weight:700;">(मकान नं. से स्वतः भरा जाएगा)</span></label>
+              <input type="text" id="form-anubhagNameAddress" class="form-control" value="" placeholder="मकान नं. (H_No) डालते ही स्वतः भरेगा...">
+              <div id="form-anubhag-auto-badge" style="font-size:11.5px; font-weight:700; margin-top:3px;"></div>
             </div>
 
             <div class="form-section-title">4. पहचान पत्र, फोटो व दस्तावेज़ (ID, Photo & Documents)</div>
@@ -1558,6 +1566,11 @@
             <div class="form-group">
               <label>दिव्यांगता %</label>
               <input type="text" id="form-disabilityPercent" class="form-control">
+            </div>
+
+            <div class="form-group full-width">
+              <label style="color: #92400e; font-weight: 800;"><i class="fa-solid fa-comment-dots"></i> Remark / टिप्पणी (Message) <span style="font-size:11px; color:#64748b; font-weight:normal;">(वैकल्पिक — कोई भी संदेश लिखें)</span></label>
+              <textarea id="form-remark" class="form-control" rows="2" placeholder="मतदाता से संबंधित कोई संदेश या टिप्पणी लिखें..." style="resize: vertical;"></textarea>
             </div>
           </div>
 
@@ -1900,7 +1913,7 @@
     </div>
   </div>
 
-  <script src="static_api.js?v=1.9"></script>
-  <script src="app.js?v=6.0"></script>
+  <script src="static_api.js?v=2.2"></script>
+  <script src="app.js?v=6.4"></script>
 </body>
 </html>

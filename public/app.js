@@ -230,6 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDobAgeAutoCalculation();
   initUppercaseAndDigitsBindings();
   initLiveDuplicateChecks();
+  initHouseNoAnubhagAutoFill();
 
   // Multi-device focus sync: Invalidate list cache and refresh stats whenever window/tab is focused
   window.addEventListener('focus', () => {
@@ -626,8 +627,11 @@ async function fetchStats() {
   }
 }
 
+let votersFetchSeq = 0;
+
 // Fetch Voters
 async function fetchVoters() {
+  const reqSeq = ++votersFetchSeq;
   const tbody = document.getElementById('votersTableBody');
   tbody.innerHTML = `
     <tr>
@@ -656,6 +660,7 @@ async function fetchVoters() {
 
     const res = await fetch(`/api/voters?${params.toString()}`);
     const data = await res.json();
+    if (reqSeq !== votersFetchSeq) return; // Ignore stale out-of-order responses
     currentVoters = data.voters || [];
     paginationTotal = data.total || 0;
 
@@ -803,7 +808,12 @@ function renderTable(voters) {
         <!-- 22. disablity % -->
         <td>${v.disabilityPercent ? v.disabilityPercent + '%' : '-'}</td>
 
-        <!-- 23. Actions (Update & Delete) -->
+        <!-- 23. Remark / Message -->
+        <td onclick="openEditModal('${v.id || v.sno}')" style="cursor:pointer; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(v.remark || 'Remark जोड़ने के लिए क्लिक करें')}">
+          ${v.remark ? `<span style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:2px 7px; border-radius:6px; font-size:11.5px; font-weight:700;">📝 ${escapeHtml(v.remark)}</span>` : '<span style="color:#94a3b8; font-size:11.5px;">+ Remark</span>'}
+        </td>
+
+        <!-- 24. Actions (Update & Delete) -->
         <td class="no-print">
           <div class="action-btns">
             <button class="btn btn-secondary btn-sm" onclick="openEditModal('${v.id || v.sno}')" title="संशोधित करें">
@@ -946,6 +956,8 @@ function resetFilters() {
 }
 
 function quickFilter(type) {
+  clearTimeout(searchDebounceTimer);
+  if (typeof switchMainTab === 'function') switchMainTab('all');
   if (type === 'mobile') {
     const el = document.getElementById('filterMobile');
     if (el) {
@@ -958,6 +970,33 @@ function quickFilter(type) {
       el.value = el.value === 'yes' ? 'all' : 'yes';
       applyFilters();
     }
+  } else if (type === 'dead' || type === 'alive') {
+    const targetVal = type === 'dead' ? 'मृत' : 'जीवित';
+    const statusEl = document.getElementById('filterStatus');
+    const searchEl = document.getElementById('searchInput');
+    const otherActive = Boolean(
+      (searchEl && searchEl.value.trim()) ||
+      (document.getElementById('filterGender')?.value || 'all') !== 'all' ||
+      (document.getElementById('filterAnubhag')?.value || 'all') !== 'all' ||
+      (document.getElementById('filterDisability')?.value || 'all') !== 'all' ||
+      (document.getElementById('filterMobile')?.value || 'all') !== 'all' ||
+      (document.getElementById('filterAadhar')?.value || 'all') !== 'all' ||
+      (document.getElementById('filterDocs')?.value || 'all') !== 'all'
+    );
+    if (statusEl && statusEl.value === targetVal && !otherActive) {
+      statusEl.value = 'all';
+    } else {
+      if (searchEl) searchEl.value = '';
+      searchQuery = '';
+      ['filterGender', 'filterAnubhag', 'filterDisability', 'filterMobile', 'filterAadhar', 'filterDocs'].forEach(fid => {
+        const f = document.getElementById(fid);
+        if (f) f.value = 'all';
+      });
+      if (statusEl) statusEl.value = targetVal;
+    }
+    applyFilters();
+    const tbl = document.getElementById('votersTable');
+    if (tbl) tbl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
 
@@ -1821,8 +1860,12 @@ function openAddModal() {
   setVal('form-disability', 'No');
   setVal('form-disabilityType', '');
   setVal('form-disabilityPercent', '');
+  setVal('form-remark', '');
   setVal('form-voterStatus', 'जीवित');
-  setVal('form-anubhagNameAddress', '1-मोहन लाल बारूपाल के घर के पास, वार्ड नं० 27 राजलदेसर');
+  setVal('form-anubhagNameAddress', '');
+  isFormAnubhagManuallyEdited = false;
+  const anubBadge = document.getElementById('form-anubhag-auto-badge');
+  if (anubBadge) anubBadge.innerHTML = '';
 
   const photoBox = document.getElementById('photo-preview-box');
   if (photoBox) photoBox.innerHTML = '';
@@ -1903,6 +1946,7 @@ async function openEditModal(idOrEpic) {
     setVal('form-disability', v.disability || 'No');
     setVal('form-disabilityType', v.disabilityType || '');
     setVal('form-disabilityPercent', v.disabilityPercent || '');
+    setVal('form-remark', v.remark || '');
 
     // Preview Photo, Doc 1, Doc 2 with View & Download options
     const previewBox = document.getElementById('photo-preview-box');
@@ -1921,6 +1965,12 @@ async function openEditModal(idOrEpic) {
     }
 
     document.getElementById('voterFormModal').style.display = 'flex';
+    isFormAnubhagManuallyEdited = Boolean((v.anubhagNameAddress || '').trim());
+    const anubBadge = document.getElementById('form-anubhag-auto-badge');
+    if (anubBadge) anubBadge.innerHTML = '';
+    if (!isFormAnubhagManuallyEdited && v.houseNo) {
+      autoFillAnubhagFromHouseNo(true);
+    }
     ['form-mobile1', 'form-mobile2', 'form-aadharNo', 'form-dob'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.dispatchEvent(new Event('input'));
@@ -1966,6 +2016,7 @@ function populateFormModalFromVoterObj(v) {
   setVal('form-disability', v.disability || 'No');
   setVal('form-disabilityType', v.disabilityType || '');
   setVal('form-disabilityPercent', v.disabilityPercent || '');
+  setVal('form-remark', v.remark || '');
 
   const previewBox = document.getElementById('photo-preview-box');
   if (previewBox) previewBox.innerHTML = renderOldDocPreviewHTML(v.photo || '', 'मतदाता फोटो (Photo)', v.epic, v.id, 'photo', 'form-photo');
@@ -2003,6 +2054,12 @@ function openEditApprovalModal(approvalId) {
     ...ref,
     id: isPendingInsert ? '' : (item.targetId || ref.id || '')
   });
+  isFormAnubhagManuallyEdited = Boolean((ref.anubhagNameAddress || '').trim());
+  const anubBadge = document.getElementById('form-anubhag-auto-badge');
+  if (anubBadge) anubBadge.innerHTML = '';
+  if (!isFormAnubhagManuallyEdited && ref.houseNo) {
+    autoFillAnubhagFromHouseNo(true);
+  }
 
   const submitBtn = document.getElementById('formSubmitBtn');
   if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Approval अपडेट सेव करें';
@@ -2088,7 +2145,12 @@ async function handleFormSubmit(event) {
     husbandHindi: document.getElementById('form-husbandHindi').value.trim() || null,
     husbandEnglish: document.getElementById('form-husbandEnglish').value.trim().toUpperCase() || null,
 
-    anubhagNameAddress: document.getElementById('form-anubhagNameAddress').value || '',
+    anubhag: (() => {
+      const addr = (document.getElementById('form-anubhagNameAddress').value || '').trim();
+      const m = addr.match(/^(\d+)/);
+      return m ? parseInt(m[1], 10) : null;
+    })(),
+    anubhagNameAddress: document.getElementById('form-anubhagNameAddress').value.trim(),
     voterStatus: document.getElementById('form-voterStatus') ? document.getElementById('form-voterStatus').value : 'जीवित',
     aadharNo: document.getElementById('form-aadharNo').value.replace(/\D/g, '').slice(0, 12) || null,
     photo: document.getElementById('form-photo').value || null,
@@ -2097,7 +2159,8 @@ async function handleFormSubmit(event) {
 
     disability: document.getElementById('form-disability').value || 'No',
     disabilityType: document.getElementById('form-disabilityType').value || null,
-    disabilityPercent: document.getElementById('form-disabilityPercent').value || null
+    disabilityPercent: document.getElementById('form-disabilityPercent').value || null,
+    remark: (document.getElementById('form-remark')?.value || '').trim()
   };
 
   try {
@@ -3232,7 +3295,6 @@ function generateA4PageHTML(pageVoters, pageNum, totalPages) {
 
     return `
       <div class="voter-box-24 ${isDead ? 'vbox-dead' : ''}">
-        ${isDead ? '<div class="vbox-dead-stamp">❌ DEAD</div>' : ''}
         <div class="vbox-head">
           <span class="vbox-sno">S.No: <b>${v.sno}</b></span>
           <span class="vbox-epic">${v.epic || '-'}${isDead ? ' <b style="color:#dc2626;">[DEAD]</b>' : ''}</span>
@@ -3389,7 +3451,7 @@ function printPwDList() {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
     const genderShort = getPrintGenderShortEn(v);
     return `
-      <tr style="${isDead ? 'text-decoration:line-through; color:#991b1b; background:#fef2f2;' : ''}">
+      <tr style="${isDead ? 'text-decoration:none; color:#991b1b; background:#fef2f2;' : ''}">
         <td style="border:1px solid #000; padding:2px 3px; text-align:center; font-weight:bold; white-space:nowrap; font-size:8pt;">${v.sno}</td>
         <td style="border:1px solid #000; padding:2px 3px; font-family:monospace; text-align:center; white-space:nowrap; font-size:8pt;">${v.epic || '-'}</td>
         <td style="border:1px solid #000; padding:2px 3px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:8pt;">${escapeHtml(getPrintVoterName(v))}</td>
@@ -3539,7 +3601,7 @@ function printAgeList() {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
     const genderShort = getPrintGenderShortEn(v);
     return `
-      <tr style="${isDead ? 'text-decoration:line-through; color:#991b1b; background:#fef2f2;' : ''}">
+      <tr style="${isDead ? 'text-decoration:none; color:#991b1b; background:#fef2f2;' : ''}">
         <td style="border:1px solid #000; padding:2px 3px; text-align:center; font-weight:bold; white-space:nowrap; font-size:8pt;">${v.sno}</td>
         <td style="border:1px solid #000; padding:2px 3px; font-family:monospace; text-align:center; white-space:nowrap; font-size:8pt;">${v.epic || '-'}</td>
         <td style="border:1px solid #000; padding:2px 3px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:8pt;">${escapeHtml(getPrintVoterName(v))}</td>
@@ -3834,7 +3896,7 @@ function printUnallottedList() {
   const rows = unallottedCurrentList.map((v, i) => {
     const isDead = (v.voterStatus === 'मृत' || v.voterStatus === 'dead' || v.voterStatus === 'Dead');
     return `
-      <tr style="${isDead ? 'text-decoration:line-through; color:#991b1b; background:#fef2f2;' : ''}">
+      <tr style="${isDead ? 'text-decoration:none; color:#991b1b; background:#fef2f2;' : ''}">
         <td style="border:1px solid #000; padding:2px 4px; text-align:center; font-size:8pt;">${i + 1}</td>
         <td style="border:1px solid #000; padding:2px 4px; text-align:center; font-weight:bold; font-size:8pt;">${hasVoterSno(v) ? v.sno : 'Pending'}</td>
         <td style="border:1px solid #000; padding:2px 4px; font-family:monospace; text-align:center; font-size:8pt;">${hasVoterEpic(v) ? escapeHtml(v.epic) : 'Pending'}</td>
@@ -4077,7 +4139,7 @@ async function renderHouseWiseList() {
         <tr class="${isDead ? 'voter-dead' : ''} ${getRowDocColorClass(v)}">
           <td class="col-sno">${v.sno || '-'}</td>
           <td class="col-name">
-            <span style="font-weight: 700; color: #0f172a;">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span style="font-size:9.5px; color:#64748b;">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="hp-dead-badge" style="background:#dc2626; color:white; font-size:9px; padding:1px 4px; border-radius:3px; margin-left:3px;">❌DEAD</span>' : ''}
+            <span style="font-weight: 700; color: #0f172a;">${v.nameHindi || '-'}</span>${v.nameEnglish ? ` <span style="font-size:9.5px; color:#64748b;">(${v.nameEnglish})</span>` : ''}${isDead ? ' <span class="hp-dead-badge" style="background:#dc2626; color:white; font-size:9px; padding:1px 4px; border-radius:3px; margin-left:3px;">DEAD</span>' : ''}
           </td>
           <td class="col-rel"><span class="screen-only-inline">${escapeHtml(relationName)}</span><span class="print-only-inline">${escapeHtml(relationEn)}</span></td>
           <td class="col-age"><span class="screen-only-inline">${effAge !== null ? effAge : '-'} / ${genderShort}</span><span class="print-only-inline">${v.dob || '-'} / ${genderShortEn}</span></td>
@@ -4198,7 +4260,6 @@ function generateHpVoterListA4HTML(votersList, forPrint = false) {
 
       return `
         <div class="voter-box-24 ${isDead ? 'vbox-dead' : ''}">
-          ${isDead ? '<div class="vbox-dead-stamp">❌ DEAD</div>' : ''}
           <div class="vbox-head">
             <span class="vbox-sno">S.No: <b>${v.sno || '-'}</b> | H_No: <b style="color:#065f46;">${escapeHtml(v.houseNo || '-')}</b></span>
             <span class="vbox-epic">${escapeHtml(v.epic || '-')}${isDead ? ' <b style="color:#dc2626;">[DEAD]</b>' : ''}</span>
@@ -4324,7 +4385,7 @@ function generateContinuousA4FlowHTML(votersList, modeTitle, prefix, options = {
           <img src="${photoSrc}" ${forPrint ? '' : 'loading="lazy"'} onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;" style="${imgSize} object-fit:cover; border-radius:2px; border:1px solid #cbd5e1; display:inline-block; vertical-align:middle;">
         </td>
         <td title="${escapeHtml((v.nameHindi || '') + (v.nameEnglish ? ' (' + v.nameEnglish + ')' : ''))}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          <span class="${prefix}-name-hi">${escapeHtml(v.nameHindi || '-')}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${escapeHtml(v.nameEnglish)})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">❌DEAD</span>` : ''}
+          <span class="${prefix}-name-hi">${escapeHtml(v.nameHindi || '-')}</span>${v.nameEnglish ? ` <span class="${prefix}-name-en">(${escapeHtml(v.nameEnglish)})</span>` : ''}${isDead ? ` <span class="${prefix}-dead-badge">DEAD</span>` : ''}
         </td>
         <td title="${escapeHtml(relation)}" style="color:#1e293b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(relation)}</td>
         <td style="text-align:center; font-weight:700; white-space:nowrap;">${escapeHtml(v.dob || '-')} / ${getPrintGenderShortEn(v)}</td>
@@ -4544,6 +4605,8 @@ async function verifLoadVoter(index) {
   document.getElementById('verif-aadharNo').value = v.aadharNo ? String(v.aadharNo).replace(/\D/g, '').slice(0, 12) : '';
   document.getElementById('verif-disability').value = v.disability || 'No';
   document.getElementById('verif-anubhag').value = v.anubhagNameAddress || `अनुभाग ${v.anubhag || '-'}`;
+  const vRemEl = document.getElementById('verif-remark');
+  if (vRemEl) vRemEl.value = v.remark || '';
 
   // Trigger input event to update live badges and age auto-calculation
   ['verif-mobile1', 'verif-mobile2', 'verif-aadharNo', 'verif-dob'].forEach(id => {
@@ -4728,7 +4791,8 @@ async function verifSaveVoter(e) {
     mobile1: document.getElementById('verif-mobile1').value.replace(/\D/g, '').slice(0, 10) || null,
     mobile2: document.getElementById('verif-mobile2').value.replace(/\D/g, '').slice(0, 10) || null,
     aadharNo: document.getElementById('verif-aadharNo').value.replace(/\D/g, '').slice(0, 12) || null,
-    disability: document.getElementById('verif-disability').value
+    disability: document.getElementById('verif-disability').value,
+    remark: (document.getElementById('verif-remark')?.value || '').trim()
   };
 
   try {
@@ -5006,6 +5070,105 @@ async function importBackupBundle() {
     setBackupProgress(`❌ रीस्टोर त्रुटि: ${escapeHtml(err.message)}`, true);
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+let isFormAnubhagManuallyEdited = false;
+
+function normalizeHouseLookupKey(raw) {
+  let s = typeof normalizeDigits === 'function' ? normalizeDigits(String(raw || '')) : String(raw || '');
+  s = s.trim().toLowerCase().replace(/\s+/g, '');
+  s = s.replace(/^(\d+)k$/, '$1क').replace(/^(\d+)a$/, '$1अ').replace(/^(\d+)b$/, '$1ब');
+  return s;
+}
+
+function findSectionByHouseNo(houseNo, votersList) {
+  const raw = (typeof normalizeDigits === 'function' ? normalizeDigits(String(houseNo || '')) : String(houseNo || '')).trim();
+  if (!raw || !Array.isArray(votersList)) return null;
+  const norm = normalizeHouseLookupKey(raw);
+
+  let matches = votersList.filter(v => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && String(v.houseNo || '').trim().toLowerCase() === raw.toLowerCase());
+  let matchMode = 'exact';
+  if (matches.length === 0) {
+    matches = votersList.filter(v => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && normalizeHouseLookupKey(v.houseNo) === norm);
+  }
+  if (matches.length === 0) {
+    const bm = raw.match(/^(\d+)/);
+    if (bm) {
+      const base = bm[1];
+      matches = votersList.filter(v => {
+        if (!v.anubhagNameAddress || !String(v.anubhagNameAddress).trim()) return false;
+        const vm = String(v.houseNo || '').trim().match(/^(\d+)/);
+        return vm && vm[1] === base;
+      });
+      matchMode = 'base';
+    }
+  }
+  if (matches.length === 0) return null;
+
+  const counts = {};
+  matches.forEach(v => {
+    const a = String(v.anubhagNameAddress).trim();
+    counts[a] = (counts[a] || 0) + 1;
+  });
+  const bestAddr = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const m = bestAddr.match(/^(\d+)/);
+  const anub = m ? parseInt(m[1], 10) : (matches[0].anubhag || null);
+  return {
+    anubhag: anub,
+    anubhagNameAddress: bestAddr,
+    matchedHouseNo: matches[0].houseNo || raw,
+    matchMode
+  };
+}
+
+async function autoFillAnubhagFromHouseNo(onlyIfEmpty = false) {
+  const houseEl = document.getElementById('form-houseNo');
+  const anubEl = document.getElementById('form-anubhagNameAddress');
+  const badgeEl = document.getElementById('form-anubhag-auto-badge');
+  if (!houseEl || !anubEl) return;
+  if (onlyIfEmpty && anubEl.value.trim()) return;
+
+  const hVal = houseEl.value.trim();
+  if (!hVal) {
+    if (!isFormAnubhagManuallyEdited) anubEl.value = '';
+    if (badgeEl) badgeEl.innerHTML = '';
+    return;
+  }
+
+  const voters = await loadAllVotersForList();
+  const res = findSectionByHouseNo(hVal, voters);
+  if (res) {
+    if (!isFormAnubhagManuallyEdited || !anubEl.value.trim()) {
+      anubEl.value = res.anubhagNameAddress;
+    }
+    if (badgeEl) {
+      badgeEl.innerHTML = `<span style="color:#16a34a;"><i class="fa-solid fa-wand-magic-sparkles"></i> मकान नं. <b>${escapeHtml(res.matchedHouseNo)}</b> के अनुसार अनुभाग स्वतः भरा गया (${escapeHtml(res.anubhagNameAddress)})</span>`;
+    }
+  } else {
+    if (!isFormAnubhagManuallyEdited && formMode === 'add') anubEl.value = '';
+    if (badgeEl) {
+      badgeEl.innerHTML = `<span style="color:#64748b;"><i class="fa-solid fa-circle-info"></i> इस मकान नं. का पुराना अनुभाग नहीं मिला — आवश्यकता हो तो अनुभाग स्वयं लिखें।</span>`;
+    }
+  }
+}
+
+function initHouseNoAnubhagAutoFill() {
+  const houseEl = document.getElementById('form-houseNo');
+  const anubEl = document.getElementById('form-anubhagNameAddress');
+  if (houseEl) {
+    houseEl.addEventListener('input', () => {
+      isFormAnubhagManuallyEdited = false;
+      autoFillAnubhagFromHouseNo(false);
+    });
+    houseEl.addEventListener('blur', () => {
+      autoFillAnubhagFromHouseNo(true);
+    });
+  }
+  if (anubEl) {
+    anubEl.addEventListener('input', () => {
+      isFormAnubhagManuallyEdited = Boolean(anubEl.value.trim());
+    });
   }
 }
 

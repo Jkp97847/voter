@@ -715,9 +715,7 @@ tr.voter-dead {
 
 tr.voter-dead td:not(.no-print) {
   color: #b91c1c !important;
-  text-decoration: line-through;
-  text-decoration-color: #dc2626;
-  text-decoration-thickness: 1.5px;
+  text-decoration: none;
 }
 
 /* 24-per-page A4 Card dead styling */
@@ -729,44 +727,13 @@ tr.voter-dead td:not(.no-print) {
 }
 
 .voter-box-24.vbox-dead .vbox-details {
-  text-decoration: line-through;
-  text-decoration-color: #dc2626;
-  text-decoration-thickness: 1.5px;
+  text-decoration: none;
   color: #991b1b !important;
 }
 
 .voter-box-24.vbox-dead .vbox-head {
   background: #fecaca !important;
   color: #991b1b !important;
-}
-
-.voter-box-24.vbox-dead::before {
-  content: "";
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: linear-gradient(to top right, transparent calc(50% - 1.5px), #dc2626 calc(50% - 1.5px), #dc2626 calc(50% + 1.5px), transparent calc(50% + 1.5px)),
-              linear-gradient(to bottom right, transparent calc(50% - 1.5px), #dc2626 calc(50% - 1.5px), #dc2626 calc(50% + 1.5px), transparent calc(50% + 1.5px));
-  opacity: 0.45;
-  pointer-events: none;
-  z-index: 5;
-}
-
-.vbox-dead-stamp {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-18deg);
-  background: rgba(220, 38, 38, 0.92);
-  color: #ffffff !important;
-  font-weight: 900;
-  font-size: 15px;
-  padding: 3px 12px;
-  border-radius: 4px;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-  letter-spacing: 1px;
-  z-index: 6;
-  white-space: nowrap;
 }
 
 /* House-wise 20-25 A4 Print dead row */
@@ -776,9 +743,7 @@ tr.hp-voter-dead {
 }
 
 tr.hp-voter-dead td {
-  text-decoration: line-through;
-  text-decoration-color: #dc2626;
-  text-decoration-thickness: 1.5px;
+  text-decoration: none;
   color: #991b1b !important;
 }
 
@@ -1362,25 +1327,14 @@ tr.hp-voter-dead td {
 
   tr.voter-dead td:not(.no-print) {
     color: #000000 !important;
-    text-decoration: line-through !important;
-    text-decoration-thickness: 2px !important;
+    text-decoration: none !important;
   }
   .voter-box-24.vbox-dead {
     border: 2px solid #000000 !important;
   }
-  .voter-box-24.vbox-dead::before {
-    opacity: 0.65 !important;
-    background: linear-gradient(to top right, transparent calc(50% - 1.5px), #000000 calc(50% - 1.5px), #000000 calc(50% + 1.5px), transparent calc(50% + 1.5px)),
-                linear-gradient(to bottom right, transparent calc(50% - 1.5px), #000000 calc(50% - 1.5px), #000000 calc(50% + 1.5px), transparent calc(50% + 1.5px)) !important;
-  }
-  .vbox-dead-stamp {
-    background: #000000 !important;
-    color: #ffffff !important;
-    border: 2px solid #000000 !important;
-  }
   tr.hp-voter-dead td {
-    text-decoration: line-through !important;
-    text-decoration-thickness: 2px !important;
+    color: #000000 !important;
+    text-decoration: none !important;
   }
   .hp-dead-badge {
     background: #000000 !important;
@@ -2496,9 +2450,7 @@ input[type="tel"],
 }
 
 .sp-voter-dead .sp-name-hi {
-  text-decoration: line-through;
-  text-decoration-color: #dc2626;
-  text-decoration-thickness: 2px;
+  text-decoration: none;
   color: #dc2626;
 }
 

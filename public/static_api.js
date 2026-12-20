@@ -284,7 +284,8 @@
       if (v.photo) withPhoto++;
       if (v.doc1) withDoc1++;
       if (v.doc2) withDoc2++;
-      if ((v.voterStatus || 'जीवित') === 'मृत') dead++;
+      const stLow = String(v.voterStatus || 'जीवित').trim().toLowerCase();
+      if (stLow === 'मृत' || stLow === 'dead') dead++;
       else alive++;
       const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
       const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
@@ -353,7 +354,8 @@
       ['motherHindi', 'माता (HI)'], ['motherEnglish', 'Mother (EN)'],
       ['husbandHindi', 'पति (HI)'], ['husbandEnglish', 'Husband (EN)'],
       ['anubhagNameAddress', 'अनुभाग'], ['photo', 'Photo'], ['doc1', 'Document 1'], ['doc2', 'Document 2'],
-      ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %']
+      ['disability', 'Disability'], ['disabilityType', 'Disability Type'], ['disabilityPercent', 'Disability %'],
+      ['remark', 'Remark']
     ];
     const diffs = [];
     for (const [k, label] of fields) {
@@ -362,6 +364,30 @@
       if (o !== n) diffs.push({ field: k, label, oldVal: o || '-', newVal: n || '-' });
     }
     return diffs;
+  }
+
+  function resolveStaticSectionByHouseNo(voters, houseNo) {
+    const raw = String(houseNo || '').trim();
+    if (!raw || !Array.isArray(voters)) return null;
+    const norm = (h) => String(h || '').trim().toLowerCase().replace(/\s+/g, '')
+      .replace(/^(\d+)k$/, '$1क').replace(/^(\d+)a$/, '$1अ').replace(/^(\d+)b$/, '$1ब');
+    const targetNorm = norm(raw);
+    let matches = voters.filter((v) => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && String(v.houseNo || '').trim().toLowerCase() === raw.toLowerCase());
+    if (matches.length === 0) matches = voters.filter((v) => v.anubhagNameAddress && String(v.anubhagNameAddress).trim() && norm(v.houseNo) === targetNorm);
+    if (matches.length === 0) {
+      const bm = raw.match(/^(\d+)/);
+      if (bm) {
+        matches = voters.filter((v) => {
+          if (!v.anubhagNameAddress || !String(v.anubhagNameAddress).trim()) return false;
+          const vm = String(v.houseNo || '').trim().match(/^(\d+)/);
+          return vm && vm[1] === bm[1];
+        });
+      }
+    }
+    if (matches.length === 0) return null;
+    const addr = String(matches[0].anubhagNameAddress).trim();
+    const m = addr.match(/^(\d+)/);
+    return { anubhagNameAddress: addr, anubhag: m ? parseInt(m[1], 10) : (matches[0].anubhag || null) };
   }
 
   function prepareStaticInsert(voters, body, pending = [], excludeApprovalId = null) {
@@ -392,6 +418,13 @@
         pending.some((a) => a.id !== excludeApprovalId && (a.action === 'insert' || a.action === 'update') && a.payload && a.payload.aadharNo && String(a.payload.aadharNo).replace(/\D/g, '') === cleanAadhar)) {
       return { error: `यह आधार नंबर (${cleanAadhar}) पहले से मौजूद/पेंडिंग है। डुप्लीकेट आधार मान्य नहीं है!`, status: 409 };
     }
+    let finalAddr = String(body.anubhagNameAddress || '').trim();
+    let finalAnub = body.anubhag !== undefined && body.anubhag !== null && body.anubhag !== '' ? parseInt(body.anubhag, 10) : null;
+    if (!finalAddr && body.houseNo) {
+      const sec = resolveStaticSectionByHouseNo(voters, body.houseNo);
+      if (sec) { finalAddr = sec.anubhagNameAddress; if (!finalAnub) finalAnub = sec.anubhag; }
+    }
+    if (!finalAnub && finalAddr) { const m = finalAddr.match(/^(\d+)/); if (m) finalAnub = parseInt(m[1], 10); }
     return {
       voter: {
         ...body,
@@ -399,8 +432,11 @@
         sno: reqSno,
         epic: cleanEpic,
         aadharNo: cleanAadhar,
+        anubhag: finalAnub,
+        anubhagNameAddress: finalAddr,
         age: body.age || calcAgeFromDob(body.dob),
-        voterStatus: body.voterStatus || 'जीवित'
+        voterStatus: body.voterStatus || 'जीवित',
+        remark: body.remark !== undefined ? String(body.remark || '').trim() : ''
       }
     };
   }
@@ -452,7 +488,16 @@
       }
       updatedAadhar = cleanAadhar || null;
     }
-    return { idx, existing, voter: { ...existing, ...body, sno: updatedSno, epic: updatedEpic, aadharNo: updatedAadhar } };
+    let updAddr = body.anubhagNameAddress !== undefined ? String(body.anubhagNameAddress || '').trim() : (existing.anubhagNameAddress || '');
+    let updAnub = body.anubhag !== undefined && body.anubhag !== null && body.anubhag !== '' ? parseInt(body.anubhag, 10) : (existing.anubhag || null);
+    const effHouse = body.houseNo !== undefined ? body.houseNo : existing.houseNo;
+    if (!updAddr && effHouse) {
+      const sec = resolveStaticSectionByHouseNo(voters, effHouse);
+      if (sec) { updAddr = sec.anubhagNameAddress; if (!updAnub) updAnub = sec.anubhag; }
+    }
+    if (!updAnub && updAddr) { const m = updAddr.match(/^(\d+)/); if (m) updAnub = parseInt(m[1], 10); }
+    const nextRemark = body.remark !== undefined ? String(body.remark || '').trim() : (existing.remark || '');
+    return { idx, existing, voter: { ...existing, ...body, sno: updatedSno, epic: updatedEpic, aadharNo: updatedAadhar, anubhag: updAnub, anubhagNameAddress: updAddr, remark: nextRemark } };
   }
 
   function filterAndSortVoters(votersList, params) {
@@ -497,7 +542,8 @@
           String(v.anubhagNameAddress || '').toLowerCase().includes(q) ||
           String(v.photo || '').toLowerCase().includes(q) ||
           String(v.doc1 || '').toLowerCase().includes(q) ||
-          String(v.doc2 || '').toLowerCase().includes(q)
+          String(v.doc2 || '').toLowerCase().includes(q) ||
+          String(v.remark || '').toLowerCase().includes(q)
         );
       });
     }
@@ -510,8 +556,18 @@
     if (aadhar === 'yes') list = list.filter((v) => Boolean(v.aadharNo));
     else if (aadhar === 'no') list = list.filter((v) => !v.aadharNo);
     if (status && status !== 'all') {
-      if (status === 'मृत') list = list.filter((v) => (v.voterStatus || '') === 'मृत');
-      else if (status === 'जीवित') list = list.filter((v) => (v.voterStatus || 'जीवित') !== 'मृत');
+      const reqS = String(status).trim().toLowerCase();
+      if (reqS === 'मृत' || reqS === 'dead') {
+        list = list.filter((v) => {
+          const vs = String(v.voterStatus || '').trim().toLowerCase();
+          return vs === 'मृत' || vs === 'dead';
+        });
+      } else if (reqS === 'जीवित' || reqS === 'alive') {
+        list = list.filter((v) => {
+          const vs = String(v.voterStatus || 'जीवित').trim().toLowerCase();
+          return vs !== 'मृत' && vs !== 'dead';
+        });
+      }
     }
     if (docStatus && docStatus !== 'all') {
       if (docStatus === 'complete') list = list.filter((v) => Boolean(v.photo) && Boolean(v.doc1) && Boolean(v.doc2));
