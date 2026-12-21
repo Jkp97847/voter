@@ -7,7 +7,7 @@
   <!-- Local Offline FontAwesome Assets -->
   <link rel="stylesheet" href="fa/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=5.2">
+  <link rel="stylesheet" href="style.css?v=5.3">
   <!-- Local Offline QRCode.js and Transliterate.js -->
   <script src="qrcode.min.js"></script>
   <script src="transliterate.js?v=3.1"></script>
@@ -300,8 +300,17 @@
         </div>
       </section>
 
-      <!-- Table Section -->
+  <!-- Header for Landscape Full Master Table Print -->
       <section class="table-card">
+        <div class="print-list-header">
+          <h2 style="font-size: 16pt; font-weight: bold; margin-bottom: 2px;">निर्वाचन नामावली 2027 S20 राजस्थान</h2>
+          <p style="font-size: 10pt; font-weight: 600; margin-bottom: 4px;">
+            विधान सभा क्षेत्र : 23 - रतनगढ़ (सामान्य) &nbsp;|&nbsp; संसदीय क्षेत्र : 3 - चूरू (सामान्य) &nbsp;|&nbsp; भाग संख्या : 30
+          </p>
+          <p style="font-size: 9pt; color: #333;">
+            मतदान केंद्र : यूनियन क्लब राजकीय बालिका उच्च माध्यमिक विद्यालय, बायां भाग, राजलदेसर &nbsp;|&nbsp; कुल मतदाता : <span id="print-total-count">0</span>
+          </p>
+        </div>
         <div class="table-responsive" id="tableContainer">
           <table class="voters-table" id="votersTable">
             <thead>
@@ -1367,17 +1376,6 @@
   <!-- Dedicated Print Area for House-wise A4 Print -->
   <div id="housePrintArea" class="print-only-container"></div>
 
-  <!-- Dedicated Print Area for Landscape Full Master Table -->
-  <div class="print-list-header">
-    <h2 style="font-size: 16pt; font-weight: bold; margin-bottom: 2px;">निर्वाचन नामावली 2027 S20 राजस्थान</h2>
-    <p style="font-size: 10pt; font-weight: 600; margin-bottom: 4px;">
-      विधान सभा क्षेत्र : 23 - रतनगढ़ (सामान्य) &nbsp;|&nbsp; संसदीय क्षेत्र : 3 - चूरू (सामान्य) &nbsp;|&nbsp; भाग संख्या : 30
-    </p>
-    <p style="font-size: 9pt; color: #333;">
-      मतदान केंद्र : यूनियन क्लब राजकीय बालिका उच्च माध्यमिक विद्यालय, बायां भाग, राजलदेसर &nbsp;|&nbsp; कुल मतदाता : <span id="print-total-count">0</span>
-    </p>
-  </div>
-
   <!-- Single Slip Print Area -->
   <div id="singleSlipPrintArea" class="print-only-container"></div>
 
@@ -1914,6 +1912,6 @@
   </div>
 
   <script src="static_api.js?v=2.2"></script>
-  <script src="app.js?v=6.4"></script>
+  <script src="app.js?v=6.5"></script>
 </body>
 </html>

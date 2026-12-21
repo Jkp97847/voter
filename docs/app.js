@@ -160,6 +160,118 @@ function setA4PrintOrientation(orientation = 'portrait', margin = '6mm 8mm') {
   return styleEl;
 }
 
+const ALL_PRINT_BODY_CLASSES = [
+  'printing-list', 'printing-slip', 'printing-epic',
+  'printing-all-slips', 'printing-all-epics',
+  'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list',
+  'printing-unallotted-list', 'printing-housewise-list',
+  'printing-houseprint', 'printing-sprint'
+];
+
+let activePrintCleanup = null;
+
+function clearAllPrintStates() {
+  if (typeof activePrintCleanup === 'function') {
+    const fn = activePrintCleanup;
+    activePrintCleanup = null;
+    try { fn(); } catch (_) {}
+  }
+  document.body.classList.remove(...ALL_PRINT_BODY_CLASSES);
+  const styleEl = document.getElementById('printPageOrientationStyle');
+  if (styleEl) styleEl.innerHTML = '';
+  const bar = document.getElementById('printControlToolbar');
+  if (bar) bar.remove();
+}
+
+function openPopupPrintWindow(bodyClass, orientation, margin, sourceEl) {
+  const htmlContent = sourceEl ? sourceEl.outerHTML : '';
+  const win = window.open('', '_blank', 'width=1050,height=780');
+  if (!win) {
+    alert('पॉपअप ब्लॉक है — कृपया ब्राउज़र में Pop-ups की अनुमति दें या Ctrl+P दबाएं।');
+    return;
+  }
+  const baseHref = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  win.document.open();
+  win.document.write(`<!DOCTYPE html><html lang="hi"><head><meta charset="UTF-8"><base href="${escapeHtml(baseHref)}">
+    <title>Print - Voter Portal</title>
+    <link rel="stylesheet" href="fa/all.min.css">
+    <link rel="stylesheet" href="style.css?v=5.3">
+    <style>
+      @media print { @page { size: A4 ${orientation} !important; margin: ${margin} !important; } }
+      @media screen {
+        body { background: #ffffff !important; margin: 0; padding: 10px; }
+        .print-only-container { display: block !important; }
+        .print-list-header { display: block !important; text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+        .no-print { display: none !important; }
+      }
+    </style>
+  </head><body class="${escapeHtml(bodyClass)}">${htmlContent}<script>
+    window.addEventListener('load', function() {
+      setTimeout(function() { window.focus(); window.print(); }, 350);
+    });
+  <\/script></body></html>`);
+  win.document.close();
+}
+
+async function triggerSafePrint({
+  bodyClass,
+  printArea = null,
+  waitContainer = null,
+  orientation = 'portrait',
+  margin = '6mm 8mm',
+  waitImagesMs = 2500,
+  popupSourceSelector = null,
+  onCleanup = null
+}) {
+  clearAllPrintStates();
+  const styleEl = setA4PrintOrientation(orientation, margin);
+  document.body.classList.add(bodyClass);
+
+  const imgTarget = waitContainer || printArea || document.body;
+  if (typeof waitForImagesInContainer === 'function' && imgTarget) {
+    await waitForImagesInContainer(imgTarget, waitImagesMs);
+  }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener('afterprint', cleanup);
+    document.body.classList.remove(bodyClass);
+    if (printArea) printArea.innerHTML = '';
+    if (styleEl) styleEl.innerHTML = '';
+    const bar = document.getElementById('printControlToolbar');
+    if (bar) bar.remove();
+    if (activePrintCleanup === cleanup) activePrintCleanup = null;
+    if (typeof onCleanup === 'function') {
+      try { onCleanup(); } catch (_) {}
+    }
+  };
+  activePrintCleanup = cleanup;
+
+  const bar = document.createElement('div');
+  bar.id = 'printControlToolbar';
+  bar.className = 'no-print';
+  bar.style.cssText = 'position:fixed; top:10px; right:12px; z-index:99999; display:flex; gap:8px; align-items:center; background:#0f172a; color:#fff; padding:8px 12px; border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,0.35); font-size:12.5px; font-weight:700;';
+  bar.innerHTML = `
+    <span><i class="fa-solid fa-print"></i> प्रिंट मोड</span>
+    <button type="button" id="btnRetryNativePrint" style="background:#2563eb; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-weight:700;">प्रिंट करें (Print)</button>
+    <button type="button" id="btnPopupPrintFallback" style="background:#059669; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-weight:700;">नए विंडो में प्रिंट</button>
+    <button type="button" id="btnClosePrintMode" style="background:#dc2626; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-weight:700;">बंद करें</button>
+  `;
+  document.body.appendChild(bar);
+  document.getElementById('btnRetryNativePrint').onclick = () => window.print();
+  document.getElementById('btnPopupPrintFallback').onclick = () => {
+    const srcEl = printArea || (popupSourceSelector ? document.querySelector(popupSourceSelector) : document.querySelector('main.main-wrapper'));
+    openPopupPrintWindow(bodyClass, orientation, margin, srcEl);
+  };
+  document.getElementById('btnClosePrintMode').onclick = cleanup;
+
+  window.addEventListener('afterprint', cleanup, { once: true });
+  window.print();
+}
+
 function escapeHtml(str) {
   return String(str == null ? '' : str)
     .replace(/&/g, '&amp;')
@@ -1397,30 +1509,12 @@ async function printVoterSlip() {
     if (clonedSlip) clonedSlip.style.display = 'block';
   }
 
-  // Set portrait page orientation dynamically
-  let styleEl = document.getElementById('printPageOrientationStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'printPageOrientationStyle';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 8mm 10mm !important; } }';
-
-  document.body.classList.remove('printing-list', 'printing-slip', 'printing-epic', 'printing-all-slips', 'printing-all-epics');
-  document.body.classList.add(isEpicMode ? 'printing-epic' : 'printing-slip');
-
-  await waitForImagesInContainer(printArea, 1500);
-
-  const cleanupPrint = () => {
-    document.body.classList.remove('printing-slip', 'printing-epic');
-    printArea.innerHTML = '';
-    if (styleEl) styleEl.innerHTML = '';
-  };
-
-  window.addEventListener('afterprint', cleanupPrint, { once: true });
-
-  requestAnimationFrame(() => {
-    window.print();
+  await triggerSafePrint({
+    bodyClass: isEpicMode ? 'printing-epic' : 'printing-slip',
+    printArea,
+    orientation: 'portrait',
+    margin: '8mm 10mm',
+    waitImagesMs: 1500
   });
 }
 
@@ -1464,33 +1558,19 @@ async function printFullListLandscape() {
     document.getElementById('print-total-count').textContent = allVoters.length.toLocaleString('en-IN');
     renderTable(allVoters);
 
-    // Set landscape page orientation dynamically
-    let styleEl = document.getElementById('printPageOrientationStyle');
-    if (!styleEl) {
-      styleEl = document.createElement('style');
-      styleEl.id = 'printPageOrientationStyle';
-      document.head.appendChild(styleEl);
-    }
-    styleEl.innerHTML = '@media print { @page { size: A4 landscape !important; margin: 6mm 8mm !important; } }';
-
-    // Apply print landscape class
-    document.body.classList.remove('printing-slip');
-    document.body.classList.remove('printing-all-slips');
-    document.body.classList.add('printing-list');
-
-    // Trigger Print Dialog
-    setTimeout(() => {
-      window.print();
-
-      // Restore view after printing dialog closes
-      setTimeout(() => {
-        document.body.classList.remove('printing-list');
-        if (styleEl) styleEl.innerHTML = '';
+    await triggerSafePrint({
+      bodyClass: 'printing-list',
+      waitContainer: document.getElementById('tableContainer'),
+      popupSourceSelector: '#view-all .table-card',
+      orientation: 'landscape',
+      margin: '6mm 8mm',
+      waitImagesMs: 2500,
+      onCleanup: () => {
         currentPage = originalPage;
         currentLimit = originalLimit;
         fetchVoters();
-      }, 1000);
-    }, 500);
+      }
+    });
 
   } catch (err) {
     alert('पूर्ण सूची प्रिंट करने में त्रुटि: ' + err.message);
@@ -1724,7 +1804,9 @@ async function executeBatchPrint() {
         anubhag: selectedAnubhag,
         disability: selectedDisability,
         mobile: selectedMobile,
-        aadhar: selectedAadhar
+        aadhar: selectedAadhar,
+        status: selectedStatus,
+        docStatus: selectedDocs
       });
       const res = await fetch(`/api/voters/all?${params.toString()}`);
       const data = await res.json();
@@ -1792,32 +1874,17 @@ async function executeBatchPrint() {
     progressPercent.textContent = '100%';
     progressLabel.textContent = isEpicBatch ? 'EPIC कार्ड तैयार हैं! प्रिंट विंडो खुल रही है...' : 'पर्चियां तैयार हैं! प्रिंट विंडो खुल रही है...';
 
-    // Set portrait style dynamically
-    let styleEl = document.getElementById('printPageOrientationStyle');
-    if (!styleEl) {
-      styleEl = document.createElement('style');
-      styleEl.id = 'printPageOrientationStyle';
-      document.head.appendChild(styleEl);
-    }
-    styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 8mm 10mm !important; } }';
-
-    document.body.classList.remove('printing-list', 'printing-slip', 'printing-epic', 'printing-all-slips', 'printing-all-epics');
-    document.body.classList.add(isEpicBatch ? 'printing-all-epics' : 'printing-all-slips');
-
-    await waitForImagesInContainer(printArea, 2500);
-
-    const cleanupBatchPrint = () => {
-      document.body.classList.remove('printing-all-slips', 'printing-all-epics');
-      printArea.innerHTML = '';
-      if (styleEl) styleEl.innerHTML = '';
-      progressBox.style.display = 'none';
-      startBtn.disabled = false;
-      closeBatchPrintModal();
-    };
-    window.addEventListener('afterprint', cleanupBatchPrint, { once: true });
-
-    requestAnimationFrame(() => {
-      window.print();
+    await triggerSafePrint({
+      bodyClass: isEpicBatch ? 'printing-all-epics' : 'printing-all-slips',
+      printArea,
+      orientation: 'portrait',
+      margin: '8mm 10mm',
+      waitImagesMs: 2500,
+      onCleanup: () => {
+        progressBox.style.display = 'none';
+        startBtn.disabled = false;
+        closeBatchPrintModal();
+      }
     });
 
   } catch (err) {
@@ -3375,12 +3442,13 @@ async function printOfficialVoterList24() {
     return generateA4PageHTML(voters.slice(s, s + 24), p, totalPages);
   }).join('');
 
-  document.body.classList.add('printing-voterlist-24');
-  window.print();
-  window.addEventListener('afterprint', () => {
-    document.body.classList.remove('printing-voterlist-24');
-    printArea.innerHTML = '';
-  }, { once: true });
+  await triggerSafePrint({
+    bodyClass: 'printing-voterlist-24',
+    printArea,
+    orientation: 'portrait',
+    margin: '4mm 5mm',
+    waitImagesMs: 2500
+  });
 }
 
 // ============================================================
@@ -3490,14 +3558,13 @@ function printPwDList() {
     </div>
   `;
 
-  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
-  document.body.classList.add('printing-pwd-list');
-  window.print();
-  window.addEventListener('afterprint', () => {
-    document.body.classList.remove('printing-pwd-list');
-    printArea.innerHTML = '';
-    if (styleEl) styleEl.innerHTML = '';
-  }, { once: true });
+  triggerSafePrint({
+    bodyClass: 'printing-pwd-list',
+    printArea,
+    orientation: 'portrait',
+    margin: '6mm 8mm',
+    waitImagesMs: 1200
+  });
 }
 
 // ============================================================
@@ -3640,14 +3707,13 @@ function printAgeList() {
     </div>
   `;
 
-  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
-  document.body.classList.add('printing-age-list');
-  window.print();
-  window.addEventListener('afterprint', () => {
-    document.body.classList.remove('printing-age-list');
-    printArea.innerHTML = '';
-    if (styleEl) styleEl.innerHTML = '';
-  }, { once: true });
+  triggerSafePrint({
+    bodyClass: 'printing-age-list',
+    printArea,
+    orientation: 'portrait',
+    margin: '6mm 8mm',
+    waitImagesMs: 1200
+  });
 }
 
 // ============================================================
@@ -3931,14 +3997,13 @@ function printUnallottedList() {
     </div>
   `;
 
-  const styleEl = setA4PrintOrientation('portrait', '6mm 8mm');
-  document.body.classList.add('printing-unallotted-list');
-  window.print();
-  window.addEventListener('afterprint', () => {
-    document.body.classList.remove('printing-unallotted-list');
-    printArea.innerHTML = '';
-    if (styleEl) styleEl.innerHTML = '';
-  }, { once: true });
+  triggerSafePrint({
+    bodyClass: 'printing-unallotted-list',
+    printArea,
+    orientation: 'portrait',
+    margin: '6mm 8mm',
+    waitImagesMs: 1200
+  });
 }
 
 // ============================================================
@@ -4162,24 +4227,14 @@ async function renderHouseWiseList() {
 }
 
 function printHouseWiseList() {
-  let styleEl = document.getElementById('printPageOrientationStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'printPageOrientationStyle';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.innerHTML = '@media print { @page { size: A4 portrait !important; margin: 8mm 10mm !important; } }';
-
-  document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list');
-  document.body.classList.add('printing-housewise-list');
-
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-housewise-list');
-      if (styleEl) styleEl.innerHTML = '';
-    }, 1000);
-  }, 400);
+  triggerSafePrint({
+    bodyClass: 'printing-housewise-list',
+    waitContainer: document.getElementById('houseWiseContainer'),
+    popupSourceSelector: '#view-housewise',
+    orientation: 'portrait',
+    margin: '8mm 10mm',
+    waitImagesMs: 1800
+  });
 }
 
 // ============================================================
@@ -4464,7 +4519,6 @@ function executeHousePrintA4(listToPrint, titleText) {
   const printArea = document.getElementById('housePrintArea');
   if (!printArea || !listToPrint || listToPrint.length === 0) return;
 
-  const styleEl = setA4PrintOrientation('portrait', '4mm 4mm');
   // Same A4 setting for both modes: continuously fills A4 printable area in H_No order
   if (hpFormatMode === 'voterlist') {
     printArea.innerHTML = generateHpVoterListA4HTML(listToPrint, true);
@@ -4477,17 +4531,13 @@ function executeHousePrintA4(listToPrint, titleText) {
     );
   }
 
-  document.body.classList.remove('printing-list', 'printing-slip', 'printing-all-slips', 'printing-voterlist-24', 'printing-pwd-list', 'printing-age-list', 'printing-housewise-list', 'printing-sprint');
-  document.body.classList.add('printing-houseprint');
-
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-houseprint');
-      printArea.innerHTML = '';
-      if (styleEl) styleEl.innerHTML = '';
-    }, 1000);
-  }, 400);
+  triggerSafePrint({
+    bodyClass: 'printing-houseprint',
+    printArea,
+    orientation: 'portrait',
+    margin: '4mm 4mm',
+    waitImagesMs: 2500
+  });
 }
 
 function printHousePrintAll() {
