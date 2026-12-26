@@ -3719,7 +3719,7 @@ function printAgeList() {
 // ============================================================
 // TAB: UNALLOTTED S.NO. / EPIC ID / NON-DIGIT HOUSE NO. REPORT & INLINE UPDATE
 // ============================================================
-let unallottedFilterMode = 'all'; // 'all' | 'nosno' | 'noepic' | 'badhouse' | 'both'
+let unallottedFilterMode = 'all'; // 'all' | 'nosno' | 'noepic' | 'badhouse' | 'nophoto' | 'both'
 let unallottedAllVoters = [];
 let unallottedCurrentList = [];
 
@@ -3729,6 +3729,10 @@ function hasVoterSno(v) {
 
 function hasVoterEpic(v) {
   return v && v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
+}
+
+function hasVoterPhoto(v) {
+  return v && v.photo !== undefined && v.photo !== null && String(v.photo).trim() !== '';
 }
 
 async function initUnallottedPage() {
@@ -3750,7 +3754,7 @@ async function initUnallottedPage() {
 
 function setUnallottedFilter(mode) {
   unallottedFilterMode = mode;
-  ['all', 'nosno', 'noepic', 'badhouse', 'both'].forEach(m => {
+  ['all', 'nosno', 'noepic', 'badhouse', 'nophoto', 'both'].forEach(m => {
     const btn = document.getElementById(`unallotted-btn-${m}`);
     if (btn) {
       btn.className = `btn btn-sm unallotted-filter-btn ${m === mode ? 'btn-warning active' : 'btn-secondary'}`;
@@ -3763,10 +3767,11 @@ function renderUnallottedTable() {
   const tbody = document.getElementById('unallottedTableBody');
   if (!tbody) return;
 
-  const missingAny = unallottedAllVoters.filter(v => !hasVoterSno(v) || !hasVoterEpic(v) || !hasDigitHouseStart(v.houseNo));
+  const missingAny = unallottedAllVoters.filter(v => !hasVoterSno(v) || !hasVoterEpic(v) || !hasDigitHouseStart(v.houseNo) || !hasVoterPhoto(v));
   const missingSno = unallottedAllVoters.filter(v => !hasVoterSno(v));
   const missingEpic = unallottedAllVoters.filter(v => !hasVoterEpic(v));
   const badHouse = unallottedAllVoters.filter(v => !hasDigitHouseStart(v.houseNo));
+  const missingPhoto = unallottedAllVoters.filter(v => !hasVoterPhoto(v));
   const missingBoth = unallottedAllVoters.filter(v => !hasVoterSno(v) && !hasVoterEpic(v));
 
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -3774,6 +3779,7 @@ function renderUnallottedTable() {
   setTxt('unallotted-cnt-nosno', missingSno.length);
   setTxt('unallotted-cnt-noepic', missingEpic.length);
   setTxt('unallotted-cnt-badhouse', badHouse.length);
+  setTxt('unallotted-cnt-nophoto', missingPhoto.length);
   setTxt('unallotted-cnt-both', missingBoth.length);
 
   const maxSno = unallottedAllVoters.reduce((m, v) => Math.max(m, parseInt(v.sno, 10) || 0), 0);
@@ -3783,6 +3789,7 @@ function renderUnallottedTable() {
   if (unallottedFilterMode === 'nosno') list = missingSno;
   else if (unallottedFilterMode === 'noepic') list = missingEpic;
   else if (unallottedFilterMode === 'badhouse') list = badHouse;
+  else if (unallottedFilterMode === 'nophoto') list = missingPhoto;
   else if (unallottedFilterMode === 'both') list = missingBoth;
 
   const q = (document.getElementById('unallottedSearchInput')?.value || '').trim().toLowerCase();
@@ -3806,7 +3813,7 @@ function renderUnallottedTable() {
       <tr>
         <td colspan="11" style="text-align:center; padding:40px; color:#16a34a; font-weight:700;">
           <i class="fa-solid fa-circle-check" style="font-size:28px; display:block; margin-bottom:8px;"></i>
-          इस श्रेणी में सभी मतदाता पूर्ण हैं (S.No., EPIC ID और अंक से शुरू मकान नं. सही हैं)! (0 Pending)
+          इस श्रेणी में सभी मतदाता पूर्ण हैं (S.No., EPIC ID, फोटो और अंक से शुरू मकान नं. सही हैं)! (0 Pending)
         </td>
       </tr>
     `;
@@ -3820,6 +3827,7 @@ function renderUnallottedTable() {
     const snoMissing = !hasVoterSno(v);
     const epicMissing = !hasVoterEpic(v);
     const houseInvalid = !hasDigitHouseStart(v.houseNo);
+    const photoMissing = !hasVoterPhoto(v);
     const snoStyle = snoMissing ? 'border:2px solid #dc2626; background:#fef2f2;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
     const epicStyle = epicMissing ? 'border:2px solid #dc2626; background:#fef2f2;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
     const houseStyle = houseInvalid ? 'border:2px solid #d97706; background:#fffbeb;' : 'border:1px solid #cbd5e1; background:#f8fafc;';
@@ -3828,7 +3836,10 @@ function renderUnallottedTable() {
       <tr class="${isDead ? 'voter-dead' : ''} ${getRowDocColorClass(v)}">
         <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
         <td style="text-align:center;">
-          <img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">
+          ${photoMissing
+            ? `<button type="button" onclick="openEditModal('${safeId}')" style="background:#fef2f2; color:#dc2626; border:1.5px solid #dc2626; border-radius:6px; padding:4px 7px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="फोटो अनुपलब्ध — अपलोड करने के लिए क्लिक करें"><i class="fa-solid fa-camera"></i> फोटो नहीं</button>`
+            : `<img src="${photoSrc}" class="voter-thumbnail" alt="Voter" onerror="this.onerror=null; this.src=OFFLINE_PHOTO_FALLBACK;">`
+          }
         </td>
         <td>
           <div style="font-weight:700; color:#0f172a;">${escapeHtml(v.nameHindi || '-')}</div>
@@ -3971,13 +3982,14 @@ function printUnallottedList() {
         <td style="border:1px solid #000; padding:2px 4px; text-align:center; font-size:8pt;">${escapeHtml(v.houseNo || '-')}</td>
         <td style="border:1px solid #000; padding:2px 4px; text-align:center; font-size:8pt;">${escapeHtml(v.dob || '-')} / ${escapeHtml(getPrintGenderShortEn(v))}</td>
         <td style="border:1px solid #000; padding:2px 4px; font-family:monospace; text-align:center; font-size:8pt;">${escapeHtml(v.mobile1 || v.mobile2 || '-')}</td>
+        <td style="border:1px solid #000; padding:2px 4px; text-align:center; font-size:8pt; font-weight:bold; ${hasVoterPhoto(v) ? 'color:#166534;' : 'color:#dc2626;'}">${hasVoterPhoto(v) ? 'OK' : 'Pending'}</td>
       </tr>
     `;
   }).join('');
 
   printArea.innerHTML = `
     <div style="padding:10px 15px; font-family:Arial, sans-serif;">
-      <h2 style="text-align:center; margin-bottom:4px; font-size:16px;">Incomplete S.No. / EPIC ID / Non-Digit House No. Voters Report</h2>
+      <h2 style="text-align:center; margin-bottom:4px; font-size:16px;">Incomplete S.No. / EPIC ID / Photo / Non-Digit House No. Voters Report</h2>
       <p style="text-align:center; font-size:11px; margin-bottom:8px;">AC: 23-Ratangarh | Part No: 30-Rajaldesar | Filter: ${unallottedFilterMode.toUpperCase()} | Total Pending: ${unallottedCurrentList.length}</p>
       <table style="width:100%; border-collapse:collapse; font-size:8pt; table-layout:auto;">
         <thead>
@@ -3990,6 +4002,7 @@ function printUnallottedList() {
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">H_No</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">DOB / Gender</th>
             <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">Mobile</th>
+            <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:1%;">Photo</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>

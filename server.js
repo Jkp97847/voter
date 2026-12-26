@@ -674,7 +674,8 @@ app.get('/api/stats', (req, res) => {
     const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
     const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
     const digitHouse = hasDigitHouseStart(v.houseNo);
-    return !hasSno || !hasEpic || !digitHouse;
+    const hasPhoto = Boolean(v.photo && String(v.photo).trim() !== '');
+    return !hasSno || !hasEpic || !digitHouse || !hasPhoto;
   }).length;
 
   const pendingApprovals = readApprovals().length;

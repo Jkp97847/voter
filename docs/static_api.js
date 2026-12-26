@@ -290,7 +290,8 @@
       const hasSno = v.sno !== undefined && v.sno !== null && String(v.sno).trim() !== '';
       const hasEpic = v.epic !== undefined && v.epic !== null && String(v.epic).trim() !== '';
       const digitHouse = hasDigitHouseStart(v.houseNo);
-      if (!hasSno || !hasEpic || !digitHouse) unallotted++;
+      const hasPhoto = Boolean(v.photo && String(v.photo).trim() !== '');
+      if (!hasSno || !hasEpic || !digitHouse || !hasPhoto) unallotted++;
       if (v.anubhag) sections.add(v.anubhag);
     });
 

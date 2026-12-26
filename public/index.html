@@ -69,8 +69,8 @@
       <a class="nav-item" id="nav-houseprint" onclick="switchMainTab('houseprint')" title="मकान अनुसार फुल A4 प्रिंटेबल एरिया मतदाता सूची प्रिंट करें">
         <i class="fa-solid fa-print"></i> <span>मकानवार प्रिंट (A4)</span>
       </a>
-      <a class="nav-item" id="nav-unallotted" onclick="switchMainTab('unallotted')" title="बिना S.No., EPIC ID या अंक से शुरू न होने वाले मकान नं. सुधारें">
-        <i class="fa-solid fa-triangle-exclamation nav-icon-warn"></i> <span>अपूर्ण डेटा (H_No / S.No / EPIC)</span>
+      <a class="nav-item" id="nav-unallotted" onclick="switchMainTab('unallotted')" title="बिना S.No., EPIC ID, फोटो या अंक से शुरू न होने वाले मकान नं. सुधारें">
+        <i class="fa-solid fa-triangle-exclamation nav-icon-warn"></i> <span>अपूर्ण डेटा (H_No / S.No / EPIC / Photo)</span>
         <span id="nav-unallotted-badge" class="nav-pill-badge">0</span>
       </a>
       <a class="nav-item" id="nav-approval" onclick="switchMainTab('approval')" title="Insert / Update / Delete स्वीकृति केंद्र (Multiple Approve)">
@@ -187,9 +187,9 @@
         </div>
         <div class="stat-icon" style="color: #dc2626;"><i class="fa-solid fa-user-xmark"></i></div>
       </div>
-      <div class="stat-card" onclick="switchMainTab('unallotted')" title="क्लिक करके बिना S.No. या EPIC वाले मतदाता देखें व आवंटित करें" style="cursor: pointer; border-left: 4px solid #f59e0b;">
+      <div class="stat-card" onclick="switchMainTab('unallotted')" title="क्लिक करके बिना S.No., EPIC, फोटो या अपूर्ण मकान नं. वाले मतदाता देखें व अपडेट करें" style="cursor: pointer; border-left: 4px solid #f59e0b;">
         <div class="stat-info">
-          <h3>बिना S.No./EPIC (Unallotted)</h3>
+          <h3>अपूर्ण डेटा (Unallotted / No Photo)</h3>
           <div class="stat-num" id="stat-unallotted" style="color: #d97706;">0</div>
         </div>
         <div class="stat-icon" style="color: #d97706;"><i class="fa-solid fa-user-clock"></i></div>
@@ -643,10 +643,10 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
           <div>
             <h2 style="font-size: 18px; color: #b45309; font-weight: 800; display: flex; align-items: center; gap: 8px;">
-              <i class="fa-solid fa-triangle-exclamation"></i> अपूर्ण S.No. / EPIC ID / मकान नं. सुधार (Unallotted &amp; House No. Check)
+              <i class="fa-solid fa-triangle-exclamation"></i> अपूर्ण S.No. / EPIC ID / फोटो / मकान नं. सुधार (Unallotted, Missing Photo &amp; House No. Check)
             </h2>
             <p style="font-size: 13px; color: #475569; margin-top: 3px;">
-              जिन मतदाताओं को <b>S.No.</b> या <b>EPIC ID</b> आवंटित नहीं है, या जिनका <b>मकान नं. (House No.) अंक (Digit) से शुरू नहीं होता</b> वे यहाँ दिखेंगे। यहीं से अपडेट करें — सुधार होते ही वे इस सूची से हट जाएंगे।
+              जिन मतदाताओं को <b>S.No.</b> या <b>EPIC ID</b> आवंटित नहीं है, जिनकी <b>फ़ोटो (Photo) उपलब्ध नहीं है</b>, या जिनका <b>मकान नं. अंक (Digit) से शुरू नहीं होता</b> वे यहाँ दिखेंगे। यहीं से अपडेट करें — सुधार होते ही वे इस सूची से हट जाएंगे।
             </p>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -671,6 +671,9 @@
           </button>
           <button type="button" class="btn btn-sm btn-secondary unallotted-filter-btn" id="unallotted-btn-badhouse" onclick="setUnallottedFilter('badhouse')" style="font-weight: 700;">
             मकान नं. अंक से नहीं (<span id="unallotted-cnt-badhouse">0</span>)
+          </button>
+          <button type="button" class="btn btn-sm btn-secondary unallotted-filter-btn" id="unallotted-btn-nophoto" onclick="setUnallottedFilter('nophoto')" style="font-weight: 700;">
+            केवल बिना फोटो (<span id="unallotted-cnt-nophoto">0</span>)
           </button>
           <button type="button" class="btn btn-sm btn-secondary unallotted-filter-btn" id="unallotted-btn-both" onclick="setUnallottedFilter('both')" style="font-weight: 700;">
             S.No. व EPIC दोनों खाली (<span id="unallotted-cnt-both">0</span>)
@@ -1911,7 +1914,7 @@
     </div>
   </div>
 
-  <script src="static_api.js?v=2.2"></script>
-  <script src="app.js?v=6.5"></script>
+  <script src="static_api.js?v=2.3"></script>
+  <script src="app.js?v=6.6"></script>
 </body>
 </html>
